@@ -1,0 +1,221 @@
+<resources>
+    <string name="app_name">Tanktopia</string>
+    <string name="tagline">Cozy fish keeping</string>
+
+    <!-- First Launch -->
+    <string name="welcome_title">Tanktopia</string>
+    <string name="welcome_subtitle">What should we call you?</string>
+    <string name="player_name_label">Your name</string>
+    <string name="player_name_hint">1–12 characters</string>
+    <string name="continue_button">Continue</string>
+    <string name="starter_title">Pick your first fish</string>
+    <string name="starter_subtitle">Choose 1 of 5 free starters. Premium fish unlock later.</string>
+    <string name="starter_subtitle_tap">Tap a free fish to name it.</string>
+    <string name="replacement_title">Start fresh</string>
+    <string name="replacement_subtitle">Pick a free basic fish to welcome back to your tank.</string>
+    <string name="badge_free">FREE</string>
+    <string name="badge_locked">LOCKED</string>
+    <string name="fish_name_label">Name your fish</string>
+    <string name="random_name_cd">Pick a random cute fish name</string>
+    <string name="start_tank_button">Start tank</string>
+    <string name="name_error_empty">Enter 1 to 12 characters.</string>
+    <string name="name_error_too_long">Maximum 12 characters.</string>
+    <string name="back_button">Back</string>
+
+    <!-- Tank Screen -->
+    <string name="greeting_player">Hi, %1$s!</string>
+    <string name="stat_fullness">Full</string>
+    <string name="stat_cleanliness">Clean</string>
+    <string name="stat_happiness">Happy</string>
+    <string name="action_feed">Feed</string>
+    <string name="action_clean">Clean</string>
+    <string name="action_check">Check</string>
+    <string name="action_light_on">Light on</string>
+    <string name="action_light_off">Light off</string>
+    <string name="action_light_short">Light</string>
+    <string name="action_settings">Settings</string>
+    <string name="status_sick">Feeling unwell</string>
+    <string name="clock_warning">Clock moved back — timed care paused until it catches up.</string>
+    <string name="feed_boost_ready">Boost ready</string>
+    <string name="clean_boost_ready">Boost ready</string>
+    <string name="check_boost_ready">Boost ready</string>
+    <string name="boost_cooldown">In %1$s</string>
+    <string name="toast_fed_boost">Yum! Fullness 100%%, Happiness +%1$d</string>
+    <string name="toast_fed_full">Fed! Fullness 100%%</string>
+    <string name="toast_fed_cooldown">Fed! Next reward in %1$s</string>
+    <string name="toast_cleaned_boost">Sparkling! Clean 100%%, Happiness +%1$d</string>
+    <string name="toast_cleaned_no_boost">Tank cleaned! Next boost in %1$s</string>
+    <string name="toast_checked_boost">Checked in! Happiness +%1$d</string>
+    <string name="toast_checked_wait">Already checked today</string>
+    <string name="toast_checked_wait_duration">Checked! Next reward in %1$s</string>
+    <string name="toast_secret_found">You found a secret!</string>
+    <string name="fish_tank_cd">Pixel art aquarium tank with swimming fish</string>
+
+    <!-- Fish Details -->
+    <string name="fish_days_one">1 day in tank</string>
+    <string name="fish_days_many">%1$d days in tank</string>
+    <string name="fish_days_today">New today</string>
+    <string name="fish_growth_label">Size: %1$d%% grown</string>
+    <string name="fish_species_label">Type: %1$s</string>
+    <string name="fish_mood_bright">Bright &amp; lively</string>
+    <string name="fish_mood_happy">Happy &amp; lively</string>
+    <string name="fish_mood_okay">Swimming calmly</string>
+    <string name="fish_mood_sick">Sick &amp; slow</string>
+    <string name="fish_mood_score">Mood: %1$d / 100</string>
+    <string name="fish_likes_header">Likes</string>
+    <string name="fish_dislikes_header">Dislikes</string>
+    <string name="fish_pref_food">Food: %1$s</string>
+    <string name="fish_pref_decor">Decor: %1$s</string>
+    <string name="fish_pref_light">Light: %1$s</string>
+    <string name="fish_pref_active_plus">+5</string>
+    <string name="fish_pref_active_minus">-5</string>
+    <string name="confirm_name_hint">Names are permanent once confirmed.</string>
+    <string name="edit_button">Edit</string>
+    <string name="confirm_button">Confirm</string>
+    <string name="confirm_player_name_body">Name yourself %1$s? This can\'t be changed.</string>
+    <string name="confirm_fish_name_body">Name your fish %1$s? This can\'t be changed.</string>
+    <string name="save_button">Save</string>
+    <string name="cancel_button">Cancel</string>
+    <string name="close_button">Close</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_player_name">Player name</string>
+    <string name="settings_show_labels">Show fish labels</string>
+    <string name="settings_show_labels_desc">Display names above swimming fish</string>
+    <string name="settings_saved">Saved!</string>
+    <string name="fish_count_badge">%1$d/%2$d fish</string>
+
+    <!-- Phase 2: Rewards, Levels & Day/Night -->
+    <string name="level_badge">Lv.%1$d</string>
+    <string name="xp_label">%1$d/%2$d XP</string>
+    <string name="reward_daily_login">Daily login! +%1$d coins, +%2$d XP</string>
+    <string name="reward_popup_coins_xp">+%1$d coins, +%2$d XP</string>
+    <string name="reward_popup_xp">+%1$d XP</string>
+    <string name="toast_fed_reward">Yum! +%1$d coins, +%2$d XP, Happy +%3$d</string>
+    <string name="toast_cleaned_reward">Sparkling! +%1$d coins, +%2$d XP, Happy +%3$d</string>
+    <string name="toast_checked_reward">Checked! +%1$d coins, +%2$d XP, Happy +%3$d</string>
+    <string name="toast_checked_happy_bonus">Happy Bonus! +%1$d coins (+%3$d bonus!), +%2$d XP</string>
+    <string name="happy_bonus_label">Happy Bonus</string>
+    <string name="action_reward_ready">Reward ready</string>
+    <string name="level_up_title">Level Up!</string>
+    <string name="level_up_subtitle">Way to go, %1$s! You reached Level %2$d.</string>
+    <string name="level_up_coins_reward">+%1$d coins reward</string>
+    <string name="level_up_unlocks_header">Unlocked:</string>
+    <string name="level_up_button">Awesome!</string>
+    <string name="next_unlock_prefix">Next: %1$s</string>
+    <string name="coins_cd">%1$d coins</string>
+
+    <!-- Phase 3A: Shop, Preview & First Goal -->
+    <string name="action_shop">Shop</string>
+    <string name="shop_title">Shop</string>
+    <string name="shop_buy">Buy</string>
+    <string name="shop_buy_price">Buy %1$d</string>
+    <string name="shop_owned">Owned</string>
+    <string name="shop_equip">Equip</string>
+    <string name="shop_equipped">Equipped</string>
+    <string name="shop_upgrade">Upgrade %1$d</string>
+    <string name="shop_max_level">Max Lv.3</string>
+    <string name="shop_preview">Preview</string>
+    <string name="shop_select">Use</string>
+    <string name="shop_selected">Using</string>
+    <string name="shop_buy_pack">Buy 10 (%1$d)</string>
+    <string name="shop_portions_left">%1$d left</string>
+    <string name="shop_portions_unlimited">∞</string>
+    <string name="shop_level_chip">Lv.%1$d/3</string>
+    <string name="preview_banner">Previewing: %1$s</string>
+    <string name="preview_exit">Back to Shop</string>
+    <string name="preview_no_spend">No coins spent</string>
+    <string name="first_goal_title">Buy your first decoration</string>
+    <string name="first_goal_progress">%1$d / %2$d coins</string>
+    <string name="toast_light_needed">Buy a light in Shop → Lights first</string>
+    <string name="toast_food_ran_out">%1$s ran out! Switched to Pellets.</string>
+    <string name="decor_drag_hint">Drag plants, driftwood &amp; rocks along bottom</string>
+    <string name="decor_sand">Sand</string>
+    <string name="decor_plants">Plants</string>
+    <string name="decor_driftwood">Driftwood</string>
+    <string name="decor_rocks">Rocks</string>
+
+    <!-- Phase 3B: Fish Tab, Market & Lucky Poop -->
+    <string name="fish_tab_locked_title">Fish tab locked</string>
+    <string name="fish_tab_locked_desc">Reach Level 2 to buy extra fish (max 6 in your tank).</string>
+    <string name="fish_tank_full">Tank full (6/6)</string>
+    <string name="buy_fish_dialog_title">Name your new %1$s</string>
+    <string name="buy_fish_confirm">Adopt (%1$d)</string>
+    <string name="market_locked_title">Fish Market locked</string>
+    <string name="market_locked_desc">Reach Level 5 to release fish for 50%% of their price.</string>
+    <string name="market_release_button">Release (+%1$d)</string>
+    <string name="market_last_fish">Can\'t release last fish</string>
+    <string name="market_wait_days">Needs 3 days (%1$s left)</string>
+    <string name="market_confirm_title">Release %1$s?</string>
+    <string name="market_confirm_body">Release %1$s (%2$s) to the Fish Market for %3$d coins? This cannot be undone.</string>
+    <string name="market_confirm_action">Release</string>
+    <string name="toast_lucky_poop">Lucky Poop! +%1$d coins</string>
+
+    <!-- Phase 4: First-Time Guide & Daily Reminder -->
+    <string name="guide_skip">Skip</string>
+    <string name="guide_next">Next</string>
+    <string name="guide_done">Got it!</string>
+    <string name="guide_step_counter">%1$d / %2$d</string>
+    <string name="guide_feed_title">1. Feed your fish</string>
+    <string name="guide_feed_body">Feed, Clean and Check rewards return every 3 hours. Fullness empties in 6h and cleanliness in 8h.</string>
+    <string name="guide_check_title">2. Check in &amp; keep visiting</string>
+    <string name="guide_check_body">Check gives +3 coins per extra fish after 24h, and Happy Bonus pays once a day. Leaving the tank closed for 72 hours causes all fish to pass away (warnings at 24h and 48h).</string>
+    <string name="guide_coins_title">3. Earn coins</string>
+    <string name="guide_coins_body">Collect coins from daily login, feeding, cleaning, checking, fish growth milestones, and rare Lucky Poops at 80+ happiness.</string>
+    <string name="guide_shop_title">4. Visit the Shop</string>
+    <string name="guide_shop_body">Buy decor, backdrops, food packs, and upgrades. Extra fish unlock at Level 2 and the Fish Market at Level 5.</string>
+
+    <string name="settings_guide_title">Guide</string>
+    <string name="settings_guide_desc">Show the quick 4-step tank walkthrough again</string>
+    <string name="settings_replay_guide">Replay guide</string>
+
+    <string name="settings_reminder_title">Daily reminder</string>
+    <string name="settings_reminder_desc">At most one gentle notification a day if you haven\'t opened the game yet</string>
+    <string name="settings_reminder_time_label">Reminder time</string>
+    <string name="settings_reminder_change_time">Change</string>
+    <string name="settings_reminder_permission_note">Notifications are off in system settings. Enable them to receive reminders.</string>
+    <string name="reminder_time_picker_title">Pick reminder time</string>
+    <string name="reminder_channel_name">Daily Tank Reminders</string>
+    <string name="reminder_channel_desc">Gentle daily nudges when your fish would like a visit</string>
+    <string name="reminder_notification_title">Tanktopia</string>
+    <string name="toast_reminder_enabled">Daily reminder set for %1$s</string>
+    <string name="toast_reminder_disabled">Daily reminder turned off</string>
+    <string name="toast_notifications_denied">Notifications declined — the game works normally without them.</string>
+
+    <!-- New Game -->
+    <string name="new_game_button">New Game</string>
+    <string name="new_game_confirm_1_body">Start a new game? All your fish, coins, level and items will be lost.</string>
+    <string name="new_game_confirm_2_title">Are you sure?</string>
+    <string name="new_game_confirm_2_body">Are you sure? This can\'t be undone.</string>
+    <string name="new_game_start_over">Start over</string>
+    <string name="new_game_keep_game">Keep my game</string>
+
+    <!-- Phase 6: Audio -->
+    <string name="settings_audio_title">Audio</string>
+    <string name="settings_music_label">Music</string>
+    <string name="settings_music_desc">Gentle looping aquarium background melody</string>
+    <string name="settings_sound_label">Sound effects</string>
+    <string name="settings_sound_desc">Soft bubbles, feeding, cleaning, coin &amp; level-up sounds</string>
+    <string name="settings_audio_source_note">All music and sounds are original in-app audio (free for commercial use).</string>
+
+    <!-- About -->
+    <string name="settings_about_title">About</string>
+    <string name="settings_about_desc">Learn about Tanktopia and read a note from the maker</string>
+    <string name="settings_about_button">Open</string>
+    <string name="about_tanktopia_heading">ABOUT TANKTOPIA</string>
+    <string name="about_tanktopia_body">Tanktopia is a relaxing fish-keeping game. Pick your first fish, give it a name, and care for it each day. Feed it, keep its tank clean, earn coins and make its home your own.</string>
+    <string name="about_maker_heading">A MESSAGE FROM THE MAKER</string>
+    <string name="about_maker_body">Hi, I\'m Ampy! Thank you for playing Tanktopia. I made this game to give you a calm little place to visit. I hope your fish make you smile. Take good care of them!\n- Ampy</string>
+    <string name="about_version_label">Version %1$s</string>
+
+    <!-- Neglect & Growth -->
+    <string name="dead_title">Your fish passed away</string>
+    <string name="dead_body">The tank was left closed for over 72 hours, and your fish couldn\'t survive without care.</string>
+    <string name="dead_coins_lost">50 coins lost to tank care costs. Your level, items, and remaining coins are safe.</string>
+    <string name="say_goodbye_button">Say goodbye</string>
+    <string name="growth_title">Growing up!</string>
+    <string name="growth_body">%1$s grew to %2$d%% full size!</string>
+    <string name="growth_coins_reward">+%1$d coins</string>
+    <string name="growth_button">Hooray!</string>
+</resources>

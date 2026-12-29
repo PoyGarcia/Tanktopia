@@ -1,0 +1,6 @@
+{
+  "name": "Tanktopia",
+  "description": "A relaxing aquarium fish-keeping game saved offline on your device.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

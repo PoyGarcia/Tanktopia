@@ -1,0 +1,280 @@
+package com.example.game
+
+import com.example.game.data.FishEntity
+import com.example.game.data.OwnedItemEntity
+import com.example.game.data.PlayerStateEntity
+
+enum class FishReaction {
+  LOVE,
+  GRUMPY,
+}
+
+/**
+ * Pure Kotlin personality and individual fish mood calculator.
+ *
+ * Each fish has:
+ *   mood = clamp(0..100, tankHappiness + foodDelta + decorDelta + lightDelta)
+ * where:
+ *   - foodDelta: +5 if last fed food is loved, -5 if hated (Arowana hates every food except Bloodworms)
+ *   - decorDelta: +5 if loved decor is owned & placed in the tank
+ *   - lightDelta: +5 if loved light is owned, equipped & ON; -5 if hated light is owned, equipped & ON
+ */
+object PersonalityEngine {
+
+  data class FishPersonality(
+    val speciesId: String,
+    val lovedFoodId: String,
+    val hatedFoodIds: Set<String>,
+    val hatedFoodLabel: String,
+    val lovedDecorId: String,
+    val lovedLightId: String,
+    val hatedLightId: String,
+  )
+
+  data class MoodBreakdown(
+    val totalMood: Double,
+    val baseHappiness: Double,
+    val foodDelta: Int,
+    val decorDelta: Int,
+    val lightDelta: Int,
+    val foodReaction: FishReaction?,
+    val decorReaction: FishReaction?,
+    val lightReaction: FishReaction?,
+  ) {
+    val isBrightAndLively: Boolean
+      get() = totalMood >= GameConfig.BRIGHT_MOOD_THRESHOLD
+
+    val isSickAndSlow: Boolean
+      get() = totalMood < GameConfig.SICK_HAPPINESS_THRESHOLD
+  }
+
+  private val ALL_FOOD_IDS: Set<String> = GameConfig.FOOD_ITEMS.map { it.id }.toSet()
+
+  val PERSONALITIES: Map<String, FishPersonality> = mapOf(
+    "guppy" to FishPersonality(
+      speciesId = "guppy",
+      lovedFoodId = "flakes",
+      hatedFoodIds = setOf("bloodworms"),
+      hatedFoodLabel = "Bloodworms",
+      lovedDecorId = "plant_java_moss",
+      lovedLightId = "led_strip",
+      hatedLightId = "moonlight_lamp",
+    ),
+    "goldfish" to FishPersonality(
+      speciesId = "goldfish",
+      lovedFoodId = GameConfig.FOOD_PELLETS_ID,
+      hatedFoodIds = setOf("brine_shrimp"),
+      hatedFoodLabel = "Brine Shrimp",
+      lovedDecorId = "rock_river_pebbles",
+      lovedLightId = "sunlight_lamp",
+      hatedLightId = "moonlight_lamp",
+    ),
+    "molly" to FishPersonality(
+      speciesId = "molly",
+      lovedFoodId = "flakes",
+      hatedFoodIds = setOf("bloodworms"),
+      hatedFoodLabel = "Bloodworms",
+      lovedDecorId = "sand_white",
+      lovedLightId = "sunlight_lamp",
+      hatedLightId = "led_strip",
+    ),
+    "platy" to FishPersonality(
+      speciesId = "platy",
+      lovedFoodId = GameConfig.FOOD_PELLETS_ID,
+      hatedFoodIds = setOf("gourmet_mix"),
+      hatedFoodLabel = "Gourmet Mix",
+      lovedDecorId = "sand_rainbow",
+      lovedLightId = "led_strip",
+      hatedLightId = "sunlight_lamp",
+    ),
+    "zebra_danio" to FishPersonality(
+      speciesId = "zebra_danio",
+      lovedFoodId = "brine_shrimp",
+      hatedFoodIds = setOf(GameConfig.FOOD_PELLETS_ID),
+      hatedFoodLabel = "Pellets",
+      lovedDecorId = "rock_slate_stack",
+      lovedLightId = "sunlight_lamp",
+      hatedLightId = "moonlight_lamp",
+    ),
+    "betta" to FishPersonality(
+      speciesId = "betta",
+      lovedFoodId = "bloodworms",
+      hatedFoodIds = setOf(GameConfig.FOOD_PELLETS_ID),
+      hatedFoodLabel = "Pellets",
+      lovedDecorId = "plant_red_lotus",
+      lovedLightId = "moonlight_lamp",
+      hatedLightId = "sunlight_lamp",
+    ),
+    "angelfish" to FishPersonality(
+      speciesId = "angelfish",
+      lovedFoodId = "brine_shrimp",
+      hatedFoodIds = setOf(GameConfig.FOOD_PELLETS_ID),
+      hatedFoodLabel = "Pellets",
+      lovedDecorId = "plant_amazon_sword",
+      lovedLightId = "moonlight_lamp",
+      hatedLightId = "led_strip",
+    ),
+    "clownfish" to FishPersonality(
+      speciesId = "clownfish",
+      lovedFoodId = "gourmet_mix",
+      hatedFoodIds = setOf(GameConfig.FOOD_PELLETS_ID),
+      hatedFoodLabel = "Pellets",
+      lovedDecorId = "rock_crystal_cave",
+      lovedLightId = "led_strip",
+      hatedLightId = "moonlight_lamp",
+    ),
+    "discus" to FishPersonality(
+      speciesId = "discus",
+      lovedFoodId = "gourmet_mix",
+      hatedFoodIds = setOf("flakes"),
+      hatedFoodLabel = "Flakes",
+      lovedDecorId = "wood_twisted_root",
+      lovedLightId = "moonlight_lamp",
+      hatedLightId = "sunlight_lamp",
+    ),
+    "arowana" to FishPersonality(
+      speciesId = "arowana",
+      lovedFoodId = "bloodworms",
+      hatedFoodIds = ALL_FOOD_IDS - "bloodworms",
+      hatedFoodLabel = "All other foods",
+      lovedDecorId = "wood_bonsai",
+      lovedLightId = "moonlight_lamp",
+      hatedLightId = "led_strip",
+    ),
+  )
+
+  fun personalityFor(speciesId: String): FishPersonality =
+    PERSONALITIES[speciesId] ?: PERSONALITIES.getValue("guppy")
+
+  fun itemDisplayName(itemId: String): String =
+    GameConfig.findShopItem(itemId)?.name ?: itemId
+
+  fun foodReaction(speciesId: String, foodId: String?): FishReaction? {
+    if (foodId == null) return null
+    val p = personalityFor(speciesId)
+    return when {
+      foodId == p.lovedFoodId -> FishReaction.LOVE
+      foodId in p.hatedFoodIds -> FishReaction.GRUMPY
+      else -> null
+    }
+  }
+
+  fun decorReaction(speciesId: String, decorId: String?): FishReaction? {
+    if (decorId == null) return null
+    return if (personalityFor(speciesId).lovedDecorId == decorId) FishReaction.LOVE else null
+  }
+
+  fun lightReaction(speciesId: String, lightId: String?, lightOn: Boolean): FishReaction? {
+    if (!lightOn || lightId == null) return null
+    val p = personalityFor(speciesId)
+    return when (lightId) {
+      p.lovedLightId -> FishReaction.LOVE
+      p.hatedLightId -> FishReaction.GRUMPY
+      else -> null
+    }
+  }
+
+  private fun isDecorPlaced(
+    state: PlayerStateEntity,
+    ownedItems: Map<String, OwnedItemEntity>,
+    decorId: String,
+  ): Boolean {
+    if (!ownedItems.containsKey(decorId)) return false
+    return state.equippedSandId == decorId ||
+      state.equippedPlantId == decorId ||
+      state.equippedDriftwoodId == decorId ||
+      state.equippedRockId == decorId
+  }
+
+  fun moodBreakdown(
+    state: PlayerStateEntity,
+    ownedItems: Map<String, OwnedItemEntity>,
+    speciesId: String,
+  ): MoodBreakdown {
+    val p = personalityFor(speciesId)
+
+    val foodReact = foodReaction(speciesId, state.lastFedFoodId)
+    val foodDelta = when (foodReact) {
+      FishReaction.LOVE -> GameConfig.PERSONALITY_MOOD_DELTA
+      FishReaction.GRUMPY -> -GameConfig.PERSONALITY_MOOD_DELTA
+      null -> 0
+    }
+
+    val decorPlaced = isDecorPlaced(state, ownedItems, p.lovedDecorId)
+    val decorDelta = if (decorPlaced) GameConfig.PERSONALITY_MOOD_DELTA else 0
+    val decorReact = if (decorPlaced) FishReaction.LOVE else null
+
+    val lightOn = ShopEngine.isLightEffectivelyOn(state, ownedItems)
+    val lightReact = lightReaction(speciesId, state.equippedLightId, lightOn)
+    val lightDelta = when (lightReact) {
+      FishReaction.LOVE -> GameConfig.PERSONALITY_MOOD_DELTA
+      FishReaction.GRUMPY -> -GameConfig.PERSONALITY_MOOD_DELTA
+      null -> 0
+    }
+
+    val total = (state.happiness + foodDelta + decorDelta + lightDelta)
+      .coerceIn(GameConfig.STAT_MIN, GameConfig.STAT_MAX)
+
+    return MoodBreakdown(
+      totalMood = total,
+      baseHappiness = state.happiness,
+      foodDelta = foodDelta,
+      decorDelta = decorDelta,
+      lightDelta = lightDelta,
+      foodReaction = foodReact,
+      decorReaction = decorReact,
+      lightReaction = lightReact,
+    )
+  }
+
+  fun moodForSpecies(
+    state: PlayerStateEntity,
+    ownedItems: Map<String, OwnedItemEntity>,
+    speciesId: String,
+  ): Double = moodBreakdown(state, ownedItems, speciesId).totalMood
+
+  fun moodForFish(
+    state: PlayerStateEntity,
+    ownedItems: Map<String, OwnedItemEntity>,
+    fish: FishEntity,
+  ): Double = moodForSpecies(state, ownedItems, fish.speciesId)
+
+  fun moodsByFishId(
+    state: PlayerStateEntity,
+    ownedItems: Map<String, OwnedItemEntity>,
+    fishList: List<FishEntity>,
+  ): Map<Long, Double> = fishList.associate { it.id to moodForFish(state, ownedItems, it) }
+
+  fun averageMood(
+    state: PlayerStateEntity,
+    ownedItems: Map<String, OwnedItemEntity>,
+    fishList: List<FishEntity>,
+  ): Double {
+    if (fishList.isEmpty()) return state.happiness.coerceIn(GameConfig.STAT_MIN, GameConfig.STAT_MAX)
+    return fishList.sumOf { moodForFish(state, ownedItems, it) } / fishList.size.toDouble()
+  }
+
+  fun reactionsForFood(fishList: List<FishEntity>, foodId: String): Map<Long, FishReaction> =
+    buildMap {
+      fishList.forEach { fish ->
+        foodReaction(fish.speciesId, foodId)?.let { put(fish.id, it) }
+      }
+    }
+
+  fun reactionsForLight(
+    fishList: List<FishEntity>,
+    lightId: String?,
+    lightOn: Boolean,
+  ): Map<Long, FishReaction> = buildMap {
+    fishList.forEach { fish ->
+      lightReaction(fish.speciesId, lightId, lightOn)?.let { put(fish.id, it) }
+    }
+  }
+
+  fun reactionsForDecor(fishList: List<FishEntity>, decorId: String): Map<Long, FishReaction> =
+    buildMap {
+      fishList.forEach { fish ->
+        decorReaction(fish.speciesId, decorId)?.let { put(fish.id, it) }
+      }
+    }
+}
