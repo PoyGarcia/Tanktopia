@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
   entities = [PlayerStateEntity::class, FishEntity::class, OwnedItemEntity::class],
-  version = 8,
+  version = 9,
   exportSchema = false,
 )
 abstract class KeepFishingDatabase : RoomDatabase() {
@@ -115,6 +115,13 @@ abstract class KeepFishingDatabase : RoomDatabase() {
       }
     }
 
+    /** Non-destructive v8 -> v9 migration adding separate XP secret cooldown column. */
+    val MIGRATION_8_9 = object : Migration(8, 9) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE player_state ADD COLUMN lastXpSecretClaimEpochMs INTEGER NOT NULL DEFAULT 0")
+      }
+    }
+
     fun getInstance(context: Context): KeepFishingDatabase =
       INSTANCE ?: synchronized(this) {
         INSTANCE ?: Room.databaseBuilder(
@@ -130,6 +137,7 @@ abstract class KeepFishingDatabase : RoomDatabase() {
             MIGRATION_5_6,
             MIGRATION_6_7,
             MIGRATION_7_8,
+            MIGRATION_8_9,
           )
           .build()
           .also { INSTANCE = it }

@@ -91,9 +91,9 @@ fun ShopTabIcon(
       }
 
       GameConfig.ShopTab.OXYGEN -> {
-        drawWhiteBubbleDot(Offset(w * 0.35f, h * 0.63f), w * 0.19f, strokeW)
-        drawWhiteBubbleDot(Offset(w * 0.67f, h * 0.34f), w * 0.15f, strokeW)
-        drawWhiteBubbleDot(Offset(w * 0.39f, h * 0.23f), w * 0.095f, strokeW * 0.9f)
+        drawWhiteBubbleDot(Offset(w * 0.35f, h * 0.63f), w * 0.19f, strokeW, white)
+        drawWhiteBubbleDot(Offset(w * 0.67f, h * 0.34f), w * 0.15f, strokeW, white)
+        drawWhiteBubbleDot(Offset(w * 0.39f, h * 0.23f), w * 0.095f, strokeW * 0.9f, white)
       }
 
       GameConfig.ShopTab.FILTERS -> {
@@ -189,7 +189,7 @@ fun ShopTabIcon(
 }
 
 private fun DrawScope.drawWhiteBubbleDot(center: Offset, radius: Float, strokeW: Float, color: Color = Color.White) {
-  drawCircle(color.copy(alpha = 0.25f), radius, center)
-  drawCircle(color, radius, center, style = Stroke(width = strokeW * 0.82f))
-  drawCircle(color, radius * 0.24f, center + Offset(-radius * 0.34f, -radius * 0.34f))
+  drawCircle(color.copy(alpha = 0.24f), radius, center)
+  drawCircle(color, radius, center, style = Stroke(width = strokeW * 0.85f))
+  drawCircle(Color.White.copy(alpha = 0.92f), radius * 0.26f, center + Offset(-radius * 0.34f, -radius * 0.34f))
 }

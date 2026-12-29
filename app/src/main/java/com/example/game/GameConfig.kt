@@ -77,6 +77,7 @@ object GameConfig {
   const val SECRET_TAP_COUNT = 10
   const val SECRET_TAP_WINDOW_MS = 3_000L
   const val SECRET_REWARD_COINS = 200
+  const val XP_SECRET_REWARD_XP = 100
   const val SECRET_COOLDOWN_MS = 7L * DAY_MS
 
   // First decor goal

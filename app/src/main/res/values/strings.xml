@@ -49,6 +49,7 @@
     <string name="toast_checked_wait">Already checked today</string>
     <string name="toast_checked_wait_duration">Checked! Next reward in %1$s</string>
     <string name="toast_secret_found">You found a secret!</string>
+    <string name="toast_secret_xp_found">You found another secret!</string>
     <string name="fish_tank_cd">Pixel art aquarium tank with swimming fish</string>
 
     <!-- Fish Details -->

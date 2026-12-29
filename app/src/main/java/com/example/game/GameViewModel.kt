@@ -102,6 +102,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
   private var isAppForeground = true
   private val audioManager = TankAudioManager()
   private val waterTapTimestamps = ArrayDeque<Long>()
+  private val xpBarTapTimestamps = ArrayDeque<Long>()
 
   override fun onCleared() {
     audioManager.release()
@@ -173,6 +174,51 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
           emitFloatingReward(coins = GameConfig.SECRET_REWARD_COINS, xp = 0, label = getApplication<Application>().getString(R.string.toast_secret_found))
           showMessage(getApplication<Application>().getString(R.string.toast_secret_found))
         }
+      }
+    }
+  }
+
+  fun onXpBarTapped() {
+    val current = _uiState.value
+    if (!current.isLoaded || !current.playerState.onboardingComplete || current.playerState.allFishDead) return
+
+    val now = System.currentTimeMillis()
+    val cutoff = now - GameConfig.SECRET_TAP_WINDOW_MS
+    while (xpBarTapTimestamps.isNotEmpty() && xpBarTapTimestamps.first() < cutoff) {
+      xpBarTapTimestamps.removeFirst()
+    }
+    xpBarTapTimestamps.addLast(now)
+    if (xpBarTapTimestamps.size >= GameConfig.SECRET_TAP_COUNT) {
+      xpBarTapTimestamps.clear()
+      val lastClaim = current.playerState.lastXpSecretClaimEpochMs
+      if (lastClaim > 0L && (now - lastClaim) < GameConfig.SECRET_COOLDOWN_MS) return
+
+      viewModelScope.launch {
+        val fresh = _uiState.value
+        if (!fresh.playerState.onboardingComplete || fresh.playerState.allFishDead) return@launch
+        val freshLastClaim = fresh.playerState.lastXpSecretClaimEpochMs
+        if (freshLastClaim > 0L && (now - freshLastClaim) < GameConfig.SECRET_COOLDOWN_MS) return@launch
+
+        val marked = fresh.playerState.copy(lastXpSecretClaimEpochMs = now)
+        val reward = ProgressionEngine.grantReward(
+          state = marked,
+          coins = 0,
+          xp = GameConfig.XP_SECRET_REWARD_XP,
+        )
+        repository.savePlayerState(reward.updatedState)
+        publishState(
+          state = reward.updatedState,
+          fishList = fresh.fishList,
+          ownedItems = fresh.ownedItems,
+          wallNow = now,
+          clockMovedBack = fresh.clockMovedBack,
+          pendingLevelUp = mergeLevelUps(fresh.pendingLevelUp, reward.levelUp),
+        )
+        val message = getApplication<Application>().getString(R.string.toast_secret_xp_found)
+        _tankEffects.tryEmit(TankEffectEvent.CleanSparkles(effectSeq++))
+        audioManager.playSfx(TankAudioManager.Sfx.LEVEL_UP)
+        emitFloatingReward(coins = 0, xp = GameConfig.XP_SECRET_REWARD_XP, label = message)
+        showMessage(message)
       }
     }
   }
@@ -919,6 +965,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
       rewardSeq = 1L
       poopSeq = 1L
       waterTapTimestamps.clear()
+      xpBarTapTimestamps.clear()
       _uiState.value = GameUiState(
         isLoaded = true,
         playerState = PlayerStateEntity(),

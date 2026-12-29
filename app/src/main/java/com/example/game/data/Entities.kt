@@ -78,6 +78,7 @@ data class PlayerStateEntity(
   val warning24Sent: Boolean = false,
   val warning48Sent: Boolean = false,
   val lastSecretClaimEpochMs: Long = 0L,
+  val lastXpSecretClaimEpochMs: Long = 0L,
 )
 
 @Entity(tableName = "fish")

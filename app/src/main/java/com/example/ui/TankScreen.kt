@@ -12,6 +12,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,6 +50,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,9 +60,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -138,6 +142,7 @@ fun TankScreen(
   onOpenSettings: () -> Unit,
   onFishTapped: (FishEntity) -> Unit,
   onWaterTapped: () -> Unit = {},
+  onXpBarTapped: () -> Unit = {},
   onCollectPoop: (Long) -> Unit,
   onDecorDragged: (itemId: String, newPosX: Float) -> Unit,
   onExitPreview: () -> Unit,
@@ -204,6 +209,9 @@ fun TankScreen(
   var selectedTab by remember { mutableStateOf(TankRailTab.FEED) }
   var rootOffset by remember { mutableStateOf(Offset.Zero) }
   var topHudBottomPx by remember { mutableStateOf(0f) }
+  var xpBarBounds by remember { mutableStateOf<Rect?>(null) }
+  val currentOnXpBarTapped by rememberUpdatedState(onXpBarTapped)
+  val density = LocalDensity.current
   val guideBounds = remember { mutableStateMapOf<GuideTarget, Rect>() }
 
   Box(
@@ -440,7 +448,11 @@ fun TankScreen(
                   val xpFrac = (player.xp.toFloat() / uiState.xpForNextLevel.coerceAtLeast(1)).coerceIn(0f, 1f)
                   WaveXpBar(
                     progress = xpFrac,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .onGloballyPositioned { coords ->
+                        xpBarBounds = coords.boundsInRoot().translate(-rootOffset.x, -rootOffset.y)
+                      },
                   )
 
                   Spacer(Modifier.height(2.dp))
@@ -588,6 +600,22 @@ fun TankScreen(
                   )
                 }
               }
+            }
+          }
+
+          if (!player.allFishDead) {
+            xpBarBounds?.let { bounds ->
+              val hitHeightPx = with(density) { 48.dp.toPx() }.coerceAtLeast(bounds.height)
+              val topPx = (bounds.center.y - hitHeightPx / 2f).coerceAtLeast(0f)
+              Box(
+                modifier = Modifier
+                  .offset { IntOffset(bounds.left.roundToInt(), topPx.roundToInt()) }
+                  .width(with(density) { bounds.width.toDp() })
+                  .height(with(density) { hitHeightPx.toDp() })
+                  .pointerInput(Unit) {
+                    detectTapGestures { currentOnXpBarTapped() }
+                  },
+              )
             }
           }
 

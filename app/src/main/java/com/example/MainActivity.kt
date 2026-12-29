@@ -182,6 +182,7 @@ class MainActivity : ComponentActivity() {
               onOpenSettings = { viewModel.openSettings() },
               onFishTapped = { viewModel.openFishDialog(it) },
               onWaterTapped = { viewModel.onWaterTapped() },
+              onXpBarTapped = { viewModel.onXpBarTapped() },
               onCollectPoop = { viewModel.collectLuckyPoop(it) },
               onDecorDragged = { id, x -> viewModel.updateDecorPosition(id, x) },
               onExitPreview = { viewModel.exitPreview() },
