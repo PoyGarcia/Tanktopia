@@ -10,11 +10,12 @@
     <string name="continue_button">Continue</string>
     <string name="starter_title">Pick your first fish</string>
     <string name="starter_subtitle">Choose 1 of 5 free starters. Premium fish unlock later.</string>
-    <string name="starter_subtitle_tap">Tap a free fish to name it.</string>
+    <string name="starter_subtitle_tap">Tap any fish to view. Pick a free starter to begin.</string>
     <string name="replacement_title">Start fresh</string>
-    <string name="replacement_subtitle">Pick a free basic fish to welcome back to your tank.</string>
+    <string name="replacement_subtitle">Tap any fish to view. Pick a free starter to welcome back.</string>
     <string name="badge_free">FREE</string>
     <string name="badge_locked">LOCKED</string>
+    <string name="badge_phase_2">Phase 2</string>
     <string name="fish_name_label">Name your fish</string>
     <string name="random_name_cd">Pick a random cute fish name</string>
     <string name="start_tank_button">Start tank</string>
@@ -70,6 +71,12 @@
     <string name="fish_pref_light">Light: %1$s</string>
     <string name="fish_pref_active_plus">+5</string>
     <string name="fish_pref_active_minus">-5</string>
+    <string name="fish_color_header">Color</string>
+    <string name="fish_requirements_header">Requirements</string>
+    <string name="fish_available_in_shop">Available in Shop</string>
+    <string name="fish_tier_starter">Starter</string>
+    <string name="fish_tier_mid">Mid</string>
+    <string name="fish_tier_rare">Rare</string>
     <string name="confirm_name_hint">Names are permanent once confirmed.</string>
     <string name="edit_button">Edit</string>
     <string name="confirm_button">Confirm</string>
@@ -139,8 +146,8 @@
 
     <!-- Phase 3B: Fish Tab, Market & Lucky Poop -->
     <string name="fish_tab_locked_title">Fish tab locked</string>
-    <string name="fish_tab_locked_desc">Reach Level 2 to buy extra fish (max 6 in your tank).</string>
-    <string name="fish_tank_full">Tank full (6/6)</string>
+    <string name="fish_tab_locked_desc">Reach Level 2 to buy extra fish (max 10 in your tank).</string>
+    <string name="fish_tank_full">Tank full (10/10)</string>
     <string name="buy_fish_dialog_title">Name your new %1$s</string>
     <string name="buy_fish_confirm">Adopt (%1$d)</string>
     <string name="market_locked_title">Fish Market locked</string>

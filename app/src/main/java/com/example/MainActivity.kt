@@ -117,8 +117,8 @@ class MainActivity : ComponentActivity() {
 
           !uiState.playerState.onboardingComplete -> {
             StarterFlowScreen(
-              onComplete = { playerName, speciesId, fishName ->
-                viewModel.completeStarterSetup(playerName, speciesId, fishName)
+              onComplete = { playerName, speciesId, colorVariant, fishName ->
+                viewModel.completeStarterSetup(playerName, speciesId, colorVariant, fishName)
               },
             )
           }
@@ -126,8 +126,8 @@ class MainActivity : ComponentActivity() {
           uiState.isChoosingReplacementFish -> {
             ReplacementFishPickerScreen(
               playerName = uiState.playerState.playerName,
-              onConfirmFish = { speciesId, name ->
-                viewModel.completeReplacementFish(speciesId, name)
+              onConfirmFish = { speciesId, colorVariant, name ->
+                viewModel.completeReplacementFish(speciesId, colorVariant, name)
               },
             )
           }
@@ -140,7 +140,7 @@ class MainActivity : ComponentActivity() {
               onUpgrade = { viewModel.upgradeShopItem(it) },
               onEquip = { viewModel.equipShopItem(it) },
               onPreview = { viewModel.startPreview(it) },
-              onBuyNewFish = { speciesId, name -> viewModel.buyNewFish(speciesId, name) },
+              onBuyNewFish = { speciesId, colorVariant, name -> viewModel.buyNewFish(speciesId, colorVariant, name) },
               onReleaseFish = { fishId -> viewModel.releaseFish(fishId) },
               onBack = { viewModel.closeShop() },
             )

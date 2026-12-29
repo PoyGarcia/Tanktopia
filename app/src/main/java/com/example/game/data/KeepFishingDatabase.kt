@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
   entities = [PlayerStateEntity::class, FishEntity::class, OwnedItemEntity::class],
-  version = 9,
+  version = 10,
   exportSchema = false,
 )
 abstract class KeepFishingDatabase : RoomDatabase() {
@@ -122,6 +122,14 @@ abstract class KeepFishingDatabase : RoomDatabase() {
       }
     }
 
+    /** Non-destructive v9 -> v10 migration adding fish colorVariant (0 = existing color) and v1.1 growth sync flag. */
+    val MIGRATION_9_10 = object : Migration(9, 10) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE player_state ADD COLUMN growthV11Synced INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE fish ADD COLUMN colorVariant INTEGER NOT NULL DEFAULT 0")
+      }
+    }
+
     fun getInstance(context: Context): KeepFishingDatabase =
       INSTANCE ?: synchronized(this) {
         INSTANCE ?: Room.databaseBuilder(
@@ -138,6 +146,7 @@ abstract class KeepFishingDatabase : RoomDatabase() {
             MIGRATION_6_7,
             MIGRATION_7_8,
             MIGRATION_8_9,
+            MIGRATION_9_10,
           )
           .build()
           .also { INSTANCE = it }

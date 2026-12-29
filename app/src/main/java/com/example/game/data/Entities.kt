@@ -79,6 +79,7 @@ data class PlayerStateEntity(
   val warning48Sent: Boolean = false,
   val lastSecretClaimEpochMs: Long = 0L,
   val lastXpSecretClaimEpochMs: Long = 0L,
+  val growthV11Synced: Boolean = false,
 )
 
 @Entity(tableName = "fish")
@@ -91,6 +92,7 @@ data class FishEntity(
   val posY: Float,
   val facingRight: Boolean = true,
   val lastGrowthStage: Int = 0,
+  val colorVariant: Int = 0,
 )
 
 /**

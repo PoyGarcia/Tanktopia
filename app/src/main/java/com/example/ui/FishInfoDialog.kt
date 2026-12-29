@@ -42,6 +42,8 @@ import com.example.game.PersonalityEngine
 import com.example.game.data.FishEntity
 import com.example.game.data.OwnedItemEntity
 import com.example.game.data.PlayerStateEntity
+import androidx.compose.foundation.shape.CircleShape
+import com.example.game.sprites.FishColorMorph
 import com.example.game.sprites.FishSprites
 import com.example.ui.theme.AquaOnPrimary
 import com.example.ui.theme.AquaPrimary
@@ -64,7 +66,8 @@ fun FishInfoDialog(
   onDismiss: () -> Unit,
 ) {
   val species = remember(fish.speciesId) { GameConfig.findSpecies(fish.speciesId) }
-  val sprites = remember(fish.speciesId) { FishSprites.get(fish.speciesId) }
+  val sprites = remember(fish.speciesId, fish.colorVariant) { FishSprites.get(fish.speciesId, fish.colorVariant) }
+  val variant = remember(fish.speciesId, fish.colorVariant) { FishColorMorph.variantMeta(fish.speciesId, fish.colorVariant) }
   val personality = remember(fish.speciesId) { PersonalityEngine.personalityFor(fish.speciesId) }
   val breakdown = remember(fish.speciesId, playerState, ownedItems) {
     PersonalityEngine.moodBreakdown(playerState, ownedItems, fish.speciesId)
@@ -127,6 +130,24 @@ fun FishInfoDialog(
               style = MaterialTheme.typography.bodyMedium,
               color = AquaPrimary,
             )
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+              Box(
+                modifier = Modifier
+                  .size(10.dp)
+                  .background(Color(variant.swatchHex), CircleShape)
+                  .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape),
+              )
+              Text(
+                text = variant.name,
+                style = MaterialTheme.typography.bodySmall,
+                color = SandMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
             val daysLabel = when (days) {
               0 -> stringResource(R.string.fish_days_today)
               1 -> stringResource(R.string.fish_days_one)
@@ -217,18 +238,18 @@ fun FishInfoDialog(
             }
             PreferenceRow(
               text = stringResource(R.string.fish_pref_food, PersonalityEngine.itemDisplayName(personality.lovedFoodId)),
-              badgeText = if (breakdown.foodDelta > 0) stringResource(R.string.fish_pref_active_plus) else null,
-              badgeColor = KelpGreen,
+              badgeText = if (breakdown.foodDelta > 0) stringResource(R.string.fish_pref_active_plus) else if (GameConfig.isPhase2Item(personality.lovedFoodId)) stringResource(R.string.badge_phase_2) else null,
+              badgeColor = if (breakdown.foodDelta > 0) KelpGreen else SandMuted,
             )
             PreferenceRow(
               text = stringResource(R.string.fish_pref_decor, PersonalityEngine.itemDisplayName(personality.lovedDecorId)),
-              badgeText = if (breakdown.decorDelta > 0) stringResource(R.string.fish_pref_active_plus) else null,
-              badgeColor = KelpGreen,
+              badgeText = if (breakdown.decorDelta > 0) stringResource(R.string.fish_pref_active_plus) else if (GameConfig.isPhase2Item(personality.lovedDecorId)) stringResource(R.string.badge_phase_2) else null,
+              badgeColor = if (breakdown.decorDelta > 0) KelpGreen else SandMuted,
             )
             PreferenceRow(
               text = stringResource(R.string.fish_pref_light, PersonalityEngine.itemDisplayName(personality.lovedLightId)),
-              badgeText = if (breakdown.lightDelta > 0) stringResource(R.string.fish_pref_active_plus) else null,
-              badgeColor = KelpGreen,
+              badgeText = if (breakdown.lightDelta > 0) stringResource(R.string.fish_pref_active_plus) else if (GameConfig.isPhase2Item(personality.lovedLightId)) stringResource(R.string.badge_phase_2) else null,
+              badgeColor = if (breakdown.lightDelta > 0) KelpGreen else SandMuted,
             )
           }
 
@@ -255,15 +276,16 @@ fun FishInfoDialog(
                 color = SickCoral,
               )
             }
+            val singleHatedFood = personality.hatedFoodIds.singleOrNull()
             PreferenceRow(
               text = stringResource(R.string.fish_pref_food, personality.hatedFoodLabel),
-              badgeText = if (breakdown.foodDelta < 0) stringResource(R.string.fish_pref_active_minus) else null,
-              badgeColor = SickCoral,
+              badgeText = if (breakdown.foodDelta < 0) stringResource(R.string.fish_pref_active_minus) else if (singleHatedFood != null && GameConfig.isPhase2Item(singleHatedFood)) stringResource(R.string.badge_phase_2) else null,
+              badgeColor = if (breakdown.foodDelta < 0) SickCoral else SandMuted,
             )
             PreferenceRow(
               text = stringResource(R.string.fish_pref_light, PersonalityEngine.itemDisplayName(personality.hatedLightId)),
-              badgeText = if (breakdown.lightDelta < 0) stringResource(R.string.fish_pref_active_minus) else null,
-              badgeColor = SickCoral,
+              badgeText = if (breakdown.lightDelta < 0) stringResource(R.string.fish_pref_active_minus) else if (GameConfig.isPhase2Item(personality.hatedLightId)) stringResource(R.string.badge_phase_2) else null,
+              badgeColor = if (breakdown.lightDelta < 0) SickCoral else SandMuted,
             )
           }
         }

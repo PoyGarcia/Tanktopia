@@ -18,10 +18,17 @@ data class LuckyPoopItem(
 
 object MarketEngine {
 
+  data class FishRequirement(
+    val label: String,
+    val met: Boolean,
+    val comingSoon: Boolean = false,
+  )
+
   sealed interface BuyFishCheck {
     data object Allowed : BuyFishCheck
     data object LockedByLevel : BuyFishCheck
     data object TankFull : BuyFishCheck
+    data class RequirementsNotMet(val unmet: List<FishRequirement>) : BuyFishCheck
     data class NotEnoughCoins(val price: Int) : BuyFishCheck
   }
 
@@ -52,13 +59,79 @@ object MarketEngine {
   fun isMarketUnlocked(state: PlayerStateEntity): Boolean =
     state.level >= GameConfig.MARKET_UNLOCK_LEVEL
 
+  fun requirementsFor(
+    speciesId: String,
+    state: PlayerStateEntity,
+    ownedItems: Map<String, OwnedItemEntity>,
+  ): List<FishRequirement> {
+    val ownedPlants = ownedItems.keys.count { id ->
+      GameConfig.findShopItem(id)?.category == GameConfig.ShopCategory.PLANT
+    }
+    val ownedRocks = ownedItems.keys.count { id ->
+      GameConfig.findShopItem(id)?.category == GameConfig.ShopCategory.ROCK
+    }
+    val ownedDriftwood = ownedItems.keys.count { id ->
+      GameConfig.findShopItem(id)?.category == GameConfig.ShopCategory.DRIFTWOOD
+    }
+    val maxFilterLevel = ownedItems.entries.maxOfOrNull { (id, item) ->
+      if (GameConfig.findShopItem(id)?.category == GameConfig.ShopCategory.FILTER) item.level else 0
+    } ?: 0
+    val ownsMoonlitPond = ownedItems.containsKey("moonlit_pond")
+    val goldenSandEntity = ownedItems["golden_sand"]
+    val clamBubblerEntity = ownedItems["clam_bubbler"]
+    val smartFilterEntity = ownedItems["smart_filter"]
+
+    return when (speciesId) {
+      "discus" -> listOf(
+        FishRequirement("Level 4", state.level >= 4),
+        FishRequirement("Any filter at Lv.2", maxFilterLevel >= 2),
+      )
+      "koi" -> listOf(
+        FishRequirement("Level 6", state.level >= 6),
+        FishRequirement("Own Moonlit Pond", ownsMoonlitPond),
+        FishRequirement("Own 3 plants ($ownedPlants/3)", ownedPlants >= 3),
+      )
+      "flowerhorn" -> listOf(
+        FishRequirement("Level 8", state.level >= 8),
+        FishRequirement("Own 2 rocks ($ownedRocks/2)", ownedRocks >= 2),
+        FishRequirement("Own 2 driftwood ($ownedDriftwood/2)", ownedDriftwood >= 2),
+      )
+      "oscar" -> listOf(
+        FishRequirement("Level 10", state.level >= 10),
+        FishRequirement(
+          label = "Own Golden Sand",
+          met = goldenSandEntity != null,
+          comingSoon = GameConfig.isPhase2Item("golden_sand"),
+        ),
+        FishRequirement("Any filter at Lv.3", maxFilterLevel >= 3),
+      )
+      "arowana" -> listOf(
+        FishRequirement("Level 12", state.level >= 12),
+        FishRequirement(
+          label = "Clam Bubbler at Lv.3",
+          met = (clamBubblerEntity?.level ?: 0) >= 3,
+          comingSoon = GameConfig.isPhase2Item("clam_bubbler"),
+        ),
+        FishRequirement(
+          label = "Smart Filter at Lv.3",
+          met = (smartFilterEntity?.level ?: 0) >= 3,
+          comingSoon = GameConfig.isPhase2Item("smart_filter"),
+        ),
+      )
+      else -> emptyList()
+    }
+  }
+
   fun checkBuyFish(
     state: PlayerStateEntity,
+    ownedItems: Map<String, OwnedItemEntity>,
     fishCount: Int,
     speciesId: String,
   ): BuyFishCheck {
     if (!isFishTabUnlocked(state)) return BuyFishCheck.LockedByLevel
     if (fishCount >= GameConfig.MAX_FISH_IN_TANK) return BuyFishCheck.TankFull
+    val unmet = requirementsFor(speciesId, state, ownedItems).filter { !it.met }
+    if (unmet.isNotEmpty()) return BuyFishCheck.RequirementsNotMet(unmet)
     val species = GameConfig.findSpecies(speciesId)
     if (state.coins < species.price) return BuyFishCheck.NotEnoughCoins(species.price)
     return BuyFishCheck.Allowed
@@ -66,8 +139,10 @@ object MarketEngine {
 
   fun buyFish(
     state: PlayerStateEntity,
+    ownedItems: Map<String, OwnedItemEntity>,
     fishCount: Int,
     speciesId: String,
+    colorVariant: Int,
     fishNameRaw: String,
     effectiveNowMs: Long,
     spawnPosX: Float = 90f,
@@ -78,11 +153,13 @@ object MarketEngine {
       return BuyFishResult(false, state, null, "Enter a valid name (1–12 characters)")
     }
     val species = GameConfig.findSpecies(speciesId)
-    return when (val check = checkBuyFish(state, fishCount, speciesId)) {
+    return when (val check = checkBuyFish(state, ownedItems, fishCount, speciesId)) {
       BuyFishCheck.LockedByLevel ->
         BuyFishResult(false, state, null, "Fish tab unlocks at Level ${GameConfig.FISH_TAB_UNLOCK_LEVEL}")
       BuyFishCheck.TankFull ->
         BuyFishResult(false, state, null, "Tank is full (${GameConfig.MAX_FISH_IN_TANK} max)")
+      is BuyFishCheck.RequirementsNotMet ->
+        BuyFishResult(false, state, null, "Requirements not met: ${check.unmet.first().label}")
       is BuyFishCheck.NotEnoughCoins ->
         BuyFishResult(false, state, null, "Need ${check.price} coins")
       BuyFishCheck.Allowed -> {
@@ -93,6 +170,7 @@ object MarketEngine {
           posX = spawnPosX,
           posY = spawnPosY,
           facingRight = true,
+          colorVariant = colorVariant.coerceIn(0, 2),
         )
         BuyFishResult(
           success = true,

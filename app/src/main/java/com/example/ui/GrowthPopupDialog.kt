@@ -43,7 +43,7 @@ fun GrowthPopupDialog(
   event: GrowthPopupEvent,
   onDismiss: () -> Unit,
 ) {
-  val sprites = remember(event.speciesId) { FishSprites.get(event.speciesId) }
+  val sprites = remember(event.speciesId, event.colorVariant) { FishSprites.get(event.speciesId, event.colorVariant) }
 
   Dialog(
     onDismissRequest = onDismiss,

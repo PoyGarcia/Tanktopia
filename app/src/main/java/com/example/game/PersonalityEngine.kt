@@ -48,12 +48,13 @@ object PersonalityEngine {
       get() = totalMood < GameConfig.SICK_HAPPINESS_THRESHOLD
   }
 
-  private val ALL_FOOD_IDS: Set<String> = GameConfig.FOOD_ITEMS.map { it.id }.toSet()
+  private val ALL_FOOD_IDS: Set<String> =
+    GameConfig.FOOD_ITEMS.map { it.id }.toSet() + setOf("daphnia", "royal_feast")
 
   val PERSONALITIES: Map<String, FishPersonality> = mapOf(
     "guppy" to FishPersonality(
       speciesId = "guppy",
-      lovedFoodId = "flakes",
+      lovedFoodId = "daphnia",
       hatedFoodIds = setOf("bloodworms"),
       hatedFoodLabel = "Bloodworms",
       lovedDecorId = "plant_java_moss",
@@ -67,29 +68,29 @@ object PersonalityEngine {
       hatedFoodLabel = "Brine Shrimp",
       lovedDecorId = "rock_river_pebbles",
       lovedLightId = "sunlight_lamp",
-      hatedLightId = "moonlight_lamp",
+      hatedLightId = "aurora",
     ),
     "molly" to FishPersonality(
       speciesId = "molly",
       lovedFoodId = "flakes",
-      hatedFoodIds = setOf("bloodworms"),
-      hatedFoodLabel = "Bloodworms",
-      lovedDecorId = "sand_white",
-      lovedLightId = "sunlight_lamp",
+      hatedFoodIds = setOf("royal_feast"),
+      hatedFoodLabel = "Royal Feast",
+      lovedDecorId = "pink_coral_sand",
+      lovedLightId = "coral_glow",
       hatedLightId = "led_strip",
     ),
     "platy" to FishPersonality(
       speciesId = "platy",
-      lovedFoodId = GameConfig.FOOD_PELLETS_ID,
+      lovedFoodId = "brine_shrimp",
       hatedFoodIds = setOf("gourmet_mix"),
       hatedFoodLabel = "Gourmet Mix",
-      lovedDecorId = "sand_rainbow",
+      lovedDecorId = "anubias",
       lovedLightId = "led_strip",
       hatedLightId = "sunlight_lamp",
     ),
     "zebra_danio" to FishPersonality(
       speciesId = "zebra_danio",
-      lovedFoodId = "brine_shrimp",
+      lovedFoodId = "daphnia",
       hatedFoodIds = setOf(GameConfig.FOOD_PELLETS_ID),
       hatedFoodLabel = "Pellets",
       lovedDecorId = "rock_slate_stack",
@@ -108,10 +109,28 @@ object PersonalityEngine {
     "angelfish" to FishPersonality(
       speciesId = "angelfish",
       lovedFoodId = "brine_shrimp",
-      hatedFoodIds = setOf(GameConfig.FOOD_PELLETS_ID),
-      hatedFoodLabel = "Pellets",
+      hatedFoodIds = setOf("flakes"),
+      hatedFoodLabel = "Flakes",
       lovedDecorId = "plant_amazon_sword",
       lovedLightId = "moonlight_lamp",
+      hatedLightId = "coral_glow",
+    ),
+    "pearl_gourami" to FishPersonality(
+      speciesId = "pearl_gourami",
+      lovedFoodId = "flakes",
+      hatedFoodIds = setOf("bloodworms"),
+      hatedFoodLabel = "Bloodworms",
+      lovedDecorId = "blossom_moss_tree",
+      lovedLightId = "coral_glow",
+      hatedLightId = "sunlight_lamp",
+    ),
+    "ram_cichlid" to FishPersonality(
+      speciesId = "ram_cichlid",
+      lovedFoodId = "daphnia",
+      hatedFoodIds = setOf(GameConfig.FOOD_PELLETS_ID),
+      hatedFoodLabel = "Pellets",
+      lovedDecorId = "spider_wood",
+      lovedLightId = "aurora",
       hatedLightId = "led_strip",
     ),
     "clownfish" to FishPersonality(
@@ -120,17 +139,44 @@ object PersonalityEngine {
       hatedFoodIds = setOf(GameConfig.FOOD_PELLETS_ID),
       hatedFoodLabel = "Pellets",
       lovedDecorId = "rock_crystal_cave",
-      lovedLightId = "led_strip",
+      lovedLightId = "coral_glow",
       hatedLightId = "moonlight_lamp",
     ),
     "discus" to FishPersonality(
       speciesId = "discus",
-      lovedFoodId = "gourmet_mix",
+      lovedFoodId = "royal_feast",
       hatedFoodIds = setOf("flakes"),
       hatedFoodLabel = "Flakes",
       lovedDecorId = "wood_twisted_root",
       lovedLightId = "moonlight_lamp",
       hatedLightId = "sunlight_lamp",
+    ),
+    "koi" to FishPersonality(
+      speciesId = "koi",
+      lovedFoodId = "gourmet_mix",
+      hatedFoodIds = setOf("brine_shrimp"),
+      hatedFoodLabel = "Brine Shrimp",
+      lovedDecorId = "golden_sand",
+      lovedLightId = "sunlight_lamp",
+      hatedLightId = "aurora",
+    ),
+    "flowerhorn" to FishPersonality(
+      speciesId = "flowerhorn",
+      lovedFoodId = "royal_feast",
+      hatedFoodIds = setOf("flakes"),
+      hatedFoodLabel = "Flakes",
+      lovedDecorId = "dragon_stone",
+      lovedLightId = "aurora",
+      hatedLightId = "led_strip",
+    ),
+    "oscar" to FishPersonality(
+      speciesId = "oscar",
+      lovedFoodId = "bloodworms",
+      hatedFoodIds = setOf("flakes"),
+      hatedFoodLabel = "Flakes",
+      lovedDecorId = "hollow_log",
+      lovedLightId = "led_strip",
+      hatedLightId = "aurora",
     ),
     "arowana" to FishPersonality(
       speciesId = "arowana",
@@ -147,7 +193,9 @@ object PersonalityEngine {
     PERSONALITIES[speciesId] ?: PERSONALITIES.getValue("guppy")
 
   fun itemDisplayName(itemId: String): String =
-    GameConfig.findShopItem(itemId)?.name ?: itemId
+    GameConfig.findShopItem(itemId)?.name
+      ?: GameConfig.PHASE2_ITEM_NAMES[itemId]
+      ?: itemId
 
   fun foodReaction(speciesId: String, foodId: String?): FishReaction? {
     if (foodId == null) return null

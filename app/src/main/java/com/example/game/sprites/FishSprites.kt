@@ -3,10 +3,9 @@ package com.example.game.sprites
 import androidx.compose.ui.graphics.ImageBitmap
 
 /**
- * Vector-styled 64x48 fish sprites for all 10 species (4 swim frames + 2 sick frames each).
+ * Vector-styled 64x48 fish sprites for all 15 species (4 swim frames + 2 sick frames each),
+ * cached per (speciesId, colorVariant). Variant 0 uses the exact original PNG unchanged.
  * Sprites face RIGHT by default; flip horizontally (scaleX = -1f) when swimming LEFT.
- * Each asset lives in res/drawable-nodpi/fish_<speciesId>_<0..3>.png and
- * fish_<speciesId>_sick_<0..1>.png so individual fish can be replaced anytime.
  */
 object FishSprites {
   data class SpriteSet(
@@ -22,35 +21,53 @@ object FishSprites {
 
   private val cache = mutableMapOf<String, SpriteSet>()
 
-  fun get(speciesId: String): SpriteSet =
-    cache.getOrPut(speciesId) { build(speciesId) }
+  fun get(speciesId: String, colorVariant: Int = 0): SpriteSet {
+    val safeVariant = colorVariant.coerceIn(0, 2)
+    val key = "${speciesId}_v$safeVariant"
+    return cache.getOrPut(key) {
+      if (safeVariant == 0) {
+        buildBase(speciesId)
+      } else {
+        val base = get(speciesId, 0)
+        SpriteSet(
+          frames = base.frames.map { FishColorMorph.recolor(it, speciesId, safeVariant) },
+          sickFrames = base.sickFrames.map { FishColorMorph.recolor(it, speciesId, safeVariant) },
+          isHiRes = true,
+        )
+      }
+    }
+  }
 
   /**
-   * Relative draw scale in the 640x360 tank canvas so larger display species
-   * (Betta, Angelfish, Discus, Arowana) read as majestically larger than tiny schooling fish.
+   * Relative draw scale in the 640x360 tank canvas tuned so all 10 full-grown fish
+   * fit comfortably on a 6.5-inch landscape screen without crowding or lag.
    */
   fun tankScale(speciesId: String): Float = when (speciesId) {
-    "zebra_danio" -> 0.80f
-    "platy" -> 0.86f
-    "molly" -> 0.88f
-    "clownfish" -> 0.88f
-    "guppy" -> 0.90f
-    "goldfish" -> 0.92f
-    "betta" -> 0.96f
-    "angelfish" -> 1.02f
-    "discus" -> 1.02f
-    "arowana" -> 1.14f
-    else -> 0.90f
+    "zebra_danio" -> 0.68f
+    "platy" -> 0.72f
+    "molly" -> 0.74f
+    "clownfish" -> 0.74f
+    "guppy" -> 0.76f
+    "goldfish" -> 0.78f
+    "pearl_gourami" -> 0.80f
+    "ram_cichlid" -> 0.76f
+    "betta" -> 0.82f
+    "angelfish" -> 0.86f
+    "discus" -> 0.86f
+    "koi" -> 0.90f
+    "flowerhorn" -> 0.88f
+    "oscar" -> 0.90f
+    "arowana" -> 0.98f
+    else -> 0.76f
   }
 
   fun clearCache() {
     cache.clear()
   }
 
-  private fun build(speciesId: String): SpriteSet {
+  private fun buildBase(speciesId: String): SpriteSet {
     val primary = loadSpeciesPngs(speciesId)
     if (primary != null) return primary
-    // Safe fallback to the default starter species if an unknown speciesId is ever passed.
     return loadSpeciesPngs("guppy")
       ?: error("Missing fish sprite PNG assets for '$speciesId' and fallback 'guppy'")
   }

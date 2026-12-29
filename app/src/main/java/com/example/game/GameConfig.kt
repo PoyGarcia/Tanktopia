@@ -28,7 +28,7 @@ object GameConfig {
     "Peaches", "Fizz", "Lulu", "Ripples", "Milo", "Clover", "Pearl", "Yuzu",
   )
 
-  const val MAX_FISH_IN_TANK = 6
+  const val MAX_FISH_IN_TANK = 10
   const val INITIAL_COINS = 500
 
   // Real-time care mechanics
@@ -69,7 +69,7 @@ object GameConfig {
   const val NEGLECT_COIN_PENALTY = 50
 
   // Fish growth stages by age in days (50% -> 100%)
-  val GROWTH_STAGE_DAYS = listOf(0, 7, 21, 42, 70, 105)
+  val GROWTH_STAGE_DAYS = listOf(0, 3, 7, 14, 21, 28)
   val GROWTH_STAGE_SCALES = listOf(0.50f, 0.60f, 0.70f, 0.80f, 0.90f, 1.00f)
   const val GROWTH_COINS_REWARD = 30
 
@@ -84,34 +84,71 @@ object GameConfig {
   const val FIRST_DECOR_GOAL_COINS = 80
   const val FIRST_DECOR_GOAL_TEXT = "Buy your first decoration"
 
-  // Fish species catalog (10 total: 5 basic, 5 premium)
+  enum class FishTier(val label: String) {
+    STARTER("Starter"),
+    MID("Mid"),
+    RARE("Rare"),
+  }
+
+  // Fish species catalog (15 total: 5 starter, 5 mid, 5 rare)
   data class FishSpecies(
     val id: String,
     val displayName: String,
-    val isBasic: Boolean,
+    val tier: FishTier,
     val price: Int,
     val spriteWidthPx: Int,
     val spriteHeightPx: Int,
     val swimSpeedMin: Float,
     val swimSpeedMax: Float,
     val tagline: String,
-  )
+  ) {
+    val isBasic: Boolean
+      get() = tier == FishTier.STARTER
+  }
 
   val FISH_SPECIES: List<FishSpecies> = listOf(
-    FishSpecies("guppy", "Guppy", true, 50, 64, 48, 30f, 52f, "Bright fan-tailed friend"),
-    FishSpecies("goldfish", "Goldfish", true, 50, 64, 48, 24f, 42f, "Classic sunny swimmer"),
-    FishSpecies("molly", "Molly", true, 50, 64, 48, 28f, 46f, "Velvet midnight glide"),
-    FishSpecies("platy", "Platy", true, 50, 64, 48, 30f, 48f, "Cheerful sunset stripes"),
-    FishSpecies("zebra_danio", "Zebra Danio", true, 50, 64, 48, 42f, 62f, "Zippy striped dart"),
-    FishSpecies("betta", "Betta", false, 150, 64, 48, 20f, 34f, "Flowing royal fins"),
-    FishSpecies("angelfish", "Angelfish", false, 300, 64, 48, 20f, 34f, "Graceful silver sail"),
-    FishSpecies("clownfish", "Clownfish", false, 500, 64, 48, 28f, 44f, "Playful reef classic"),
-    FishSpecies("discus", "Discus", false, 750, 64, 48, 18f, 30f, "Jewel of the tank"),
-    FishSpecies("arowana", "Arowana", false, 1000, 64, 48, 24f, 38f, "Shimmering dragon fish"),
+    // 5 Starters (first free, extras 100)
+    FishSpecies("guppy", "Guppy", FishTier.STARTER, 100, 64, 48, 30f, 52f, "Bright fan-tailed friend"),
+    FishSpecies("goldfish", "Goldfish", FishTier.STARTER, 100, 64, 48, 24f, 42f, "Classic sunny swimmer"),
+    FishSpecies("molly", "Molly", FishTier.STARTER, 100, 64, 48, 28f, 46f, "Velvet midnight glide"),
+    FishSpecies("platy", "Platy", FishTier.STARTER, 100, 64, 48, 30f, 48f, "Cheerful sunset stripes"),
+    FishSpecies("zebra_danio", "Zebra Danio", FishTier.STARTER, 100, 64, 48, 42f, 62f, "Zippy striped dart"),
+    // 5 Mid
+    FishSpecies("betta", "Betta", FishTier.MID, 300, 64, 48, 20f, 34f, "Flowing royal fins"),
+    FishSpecies("angelfish", "Angelfish", FishTier.MID, 500, 64, 48, 20f, 34f, "Graceful silver sail"),
+    FishSpecies("pearl_gourami", "Pearl Gourami", FishTier.MID, 700, 64, 48, 22f, 36f, "Lace-speckled pearl beauty"),
+    FishSpecies("ram_cichlid", "Ram Cichlid", FishTier.MID, 900, 64, 48, 26f, 42f, "Shimmering dwarf jewel"),
+    FishSpecies("clownfish", "Clownfish", FishTier.MID, 1200, 64, 48, 28f, 44f, "Playful reef classic"),
+    // 5 Rare
+    FishSpecies("discus", "Discus", FishTier.RARE, 1500, 64, 48, 18f, 30f, "Jewel of the tank"),
+    FishSpecies("koi", "Koi", FishTier.RARE, 2000, 64, 48, 22f, 36f, "Calm living pond art"),
+    FishSpecies("flowerhorn", "Flowerhorn", FishTier.RARE, 2500, 64, 48, 22f, 38f, "Bold pearl-crowned champ"),
+    FishSpecies("oscar", "Oscar", FishTier.RARE, 3500, 64, 48, 20f, 34f, "Velvet river monarch"),
+    FishSpecies("arowana", "Arowana", FishTier.RARE, 5000, 64, 48, 24f, 38f, "Shimmering dragon fish"),
   )
 
   fun findSpecies(id: String): FishSpecies =
     FISH_SPECIES.firstOrNull { it.id == id } ?: FISH_SPECIES.first()
+
+  // Display names for Phase 2 items referenced by Phase 1 personalities & rare requirements
+  val PHASE2_ITEM_NAMES: Map<String, String> = mapOf(
+    "daphnia" to "Daphnia",
+    "royal_feast" to "Royal Feast",
+    "pink_coral_sand" to "Pink Coral Sand",
+    "anubias" to "Anubias",
+    "blossom_moss_tree" to "Blossom Moss Tree",
+    "spider_wood" to "Spider Wood",
+    "golden_sand" to "Golden Sand",
+    "dragon_stone" to "Dragon Stone",
+    "hollow_log" to "Hollow Log",
+    "coral_glow" to "Coral Glow",
+    "aurora" to "Aurora",
+    "clam_bubbler" to "Clam Bubbler",
+    "smart_filter" to "Smart Filter",
+  )
+
+  fun isPhase2Item(itemId: String): Boolean =
+    findShopItem(itemId) == null && PHASE2_ITEM_NAMES.containsKey(itemId)
 
   fun sanitizeName(raw: String): String =
     raw.trim().replace(Regex("\\s+"), " ")

@@ -2,17 +2,12 @@ package com.example.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,9 +34,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Casino
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -53,7 +45,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -64,8 +55,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -81,8 +70,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.game.GameConfig
+import com.example.game.MarketEngine
+import com.example.game.data.PlayerStateEntity
 import com.example.game.sprites.FishSprites
-import com.example.ui.theme.AquaOnPrimary
 import com.example.ui.theme.AquaPrimary
 import com.example.ui.theme.CoinGold
 import com.example.ui.theme.CoralAccent
@@ -102,21 +92,15 @@ import kotlin.math.sin
 
 @Composable
 fun StarterFlowScreen(
-  onComplete: (playerName: String, speciesId: String, fishName: String) -> Unit,
+  onComplete: (playerName: String, speciesId: String, colorVariant: Int, fishName: String) -> Unit,
 ) {
   var step by rememberSaveable { mutableIntStateOf(0) }
   var playerName by rememberSaveable { mutableStateOf("") }
-  var selectedSpeciesId by rememberSaveable { mutableStateOf<String?>(null) }
-  var fishName by rememberSaveable { mutableStateOf(GameConfig.randomCuteName()) }
+  var inspectedSpeciesId by rememberSaveable { mutableStateOf<String?>(null) }
   var confirmingPlayerName by rememberSaveable { mutableStateOf(false) }
-  var confirmingFishName by rememberSaveable { mutableStateOf(false) }
 
-  BackHandler(enabled = step == 1 && !confirmingFishName) {
-    if (selectedSpeciesId != null) {
-      selectedSpeciesId = null
-    } else {
-      step = 0
-    }
+  BackHandler(enabled = step == 1 && inspectedSpeciesId == null) {
+    step = 0
   }
 
   Box(modifier = Modifier.fillMaxSize()) {
@@ -143,23 +127,11 @@ fun StarterFlowScreen(
         StarterFishStep(
           playerName = playerName,
           isReplacementMode = false,
-          selectedSpeciesId = selectedSpeciesId,
-          fishName = fishName,
-          onSelectSpecies = { species ->
-            if (species.isBasic) {
-              selectedSpeciesId = species.id
-            }
-          },
-          onDismissNameBox = { selectedSpeciesId = null },
-          onFishNameChange = { if (it.length <= 20) fishName = it },
-          onRandomizeName = { fishName = GameConfig.randomCuteName(excluding = fishName) },
+          selectedSpeciesId = inspectedSpeciesId,
+          onTapSpecies = { species -> inspectedSpeciesId = species.id },
           onBack = {
-            selectedSpeciesId = null
+            inspectedSpeciesId = null
             step = 0
-          },
-          onStart = {
-            fishName = GameConfig.sanitizeName(fishName)
-            confirmingFishName = true
           },
         )
       }
@@ -178,38 +150,42 @@ fun StarterFlowScreen(
       )
     }
 
-    val chosenId = selectedSpeciesId
-    if (confirmingFishName && chosenId != null) {
-      val cleanFish = GameConfig.sanitizeName(fishName)
-      PermanentNameConfirmDialog(
-        message = stringResource(R.string.confirm_fish_name_body, cleanFish),
-        onEdit = { confirmingFishName = false },
-        onConfirm = {
-          confirmingFishName = false
+    val dialogSpecies = remember(inspectedSpeciesId) {
+      inspectedSpeciesId?.let { GameConfig.findSpecies(it) }
+    }
+    if (dialogSpecies != null) {
+      val isStarter = dialogSpecies.isBasic
+      val previewRequirements = remember(dialogSpecies.id) {
+        MarketEngine.requirementsFor(dialogSpecies.id, PlayerStateEntity(), emptyMap())
+      }
+      FishDetailDialog(
+        species = dialogSpecies,
+        isFreeStarter = isStarter,
+        canSelectAndBuy = isStarter,
+        statusReason = if (isStarter) null else stringResource(R.string.fish_available_in_shop),
+        requirements = previewRequirements,
+        onConfirm = { colorVariant, cleanFish ->
+          inspectedSpeciesId = null
           onComplete(
             GameConfig.sanitizeName(playerName),
-            chosenId,
+            dialogSpecies.id,
+            colorVariant,
             cleanFish,
           )
         },
+        onDismiss = { inspectedSpeciesId = null },
       )
     }
   }
 }
 
-/** Reused after neglect death so the player picks and names a free basic fish with the same 2x5 layout. */
+/** Reused after neglect death so the player picks and names a free starter fish with the same 3x5 layout. */
 @Composable
 fun ReplacementFishPickerScreen(
   playerName: String,
-  onConfirmFish: (speciesId: String, fishName: String) -> Unit,
+  onConfirmFish: (speciesId: String, colorVariant: Int, fishName: String) -> Unit,
 ) {
-  var selectedSpeciesId by rememberSaveable { mutableStateOf<String?>(null) }
-  var fishName by rememberSaveable { mutableStateOf(GameConfig.randomCuteName()) }
-  var confirmingFishName by rememberSaveable { mutableStateOf(false) }
-
-  BackHandler(enabled = selectedSpeciesId != null && !confirmingFishName) {
-    selectedSpeciesId = null
-  }
+  var inspectedSpeciesId by rememberSaveable { mutableStateOf<String?>(null) }
 
   Box(modifier = Modifier.fillMaxSize()) {
     AmbientOceanBackground()
@@ -223,34 +199,31 @@ fun ReplacementFishPickerScreen(
       StarterFishStep(
         playerName = playerName,
         isReplacementMode = true,
-        selectedSpeciesId = selectedSpeciesId,
-        fishName = fishName,
-        onSelectSpecies = { species ->
-          if (species.isBasic) {
-            selectedSpeciesId = species.id
-          }
-        },
-        onDismissNameBox = { selectedSpeciesId = null },
-        onFishNameChange = { if (it.length <= 20) fishName = it },
-        onRandomizeName = { fishName = GameConfig.randomCuteName(excluding = fishName) },
-        onBack = { selectedSpeciesId = null },
-        onStart = {
-          fishName = GameConfig.sanitizeName(fishName)
-          confirmingFishName = true
-        },
+        selectedSpeciesId = inspectedSpeciesId,
+        onTapSpecies = { species -> inspectedSpeciesId = species.id },
+        onBack = { inspectedSpeciesId = null },
       )
     }
 
-    val chosenId = selectedSpeciesId
-    if (confirmingFishName && chosenId != null) {
-      val cleanFish = GameConfig.sanitizeName(fishName)
-      PermanentNameConfirmDialog(
-        message = stringResource(R.string.confirm_fish_name_body, cleanFish),
-        onEdit = { confirmingFishName = false },
-        onConfirm = {
-          confirmingFishName = false
-          onConfirmFish(chosenId, cleanFish)
+    val dialogSpecies = remember(inspectedSpeciesId) {
+      inspectedSpeciesId?.let { GameConfig.findSpecies(it) }
+    }
+    if (dialogSpecies != null) {
+      val isStarter = dialogSpecies.isBasic
+      val previewRequirements = remember(dialogSpecies.id) {
+        MarketEngine.requirementsFor(dialogSpecies.id, PlayerStateEntity(), emptyMap())
+      }
+      FishDetailDialog(
+        species = dialogSpecies,
+        isFreeStarter = isStarter,
+        canSelectAndBuy = isStarter,
+        statusReason = if (isStarter) null else stringResource(R.string.fish_available_in_shop),
+        requirements = previewRequirements,
+        onConfirm = { colorVariant, cleanFish ->
+          inspectedSpeciesId = null
+          onConfirmFish(dialogSpecies.id, colorVariant, cleanFish)
         },
+        onDismiss = { inspectedSpeciesId = null },
       )
     }
   }
@@ -442,24 +415,15 @@ private fun PlayerNameStep(
   }
 }
 
-/** Shows all 10 fish simultaneously in 2 rows of 5; tapping a free fish opens the name box at the top. */
+/** Shows all 15 fish simultaneously in 3 rows of 5 (Starter, Mid, Rare). All are tappable to view. */
 @Composable
 private fun StarterFishStep(
   playerName: String,
   isReplacementMode: Boolean,
   selectedSpeciesId: String?,
-  fishName: String,
-  onSelectSpecies: (GameConfig.FishSpecies) -> Unit,
-  onDismissNameBox: () -> Unit,
-  onFishNameChange: (String) -> Unit,
-  onRandomizeName: () -> Unit,
+  onTapSpecies: (GameConfig.FishSpecies) -> Unit,
   onBack: () -> Unit,
-  onStart: () -> Unit,
 ) {
-  val validation = remember(fishName) { GameConfig.validateName(fishName) }
-  val canStart = validation is GameConfig.NameValidation.Valid
-  val focusManager = LocalFocusManager.current
-  val focusRequester = remember { FocusRequester() }
   val swimTransition = rememberInfiniteTransition(label = "starter_grid_swim")
   val swimPhase by swimTransition.animateFloat(
     initialValue = 0f,
@@ -468,221 +432,85 @@ private fun StarterFishStep(
     label = "grid_frame",
   )
 
-  val basicFish = remember { GameConfig.FISH_SPECIES.filter { it.isBasic } }
-  val premiumFish = remember { GameConfig.FISH_SPECIES.filter { !it.isBasic } }
-  val activeSpecies = remember(selectedSpeciesId) {
-    selectedSpeciesId?.let { GameConfig.findSpecies(it) }
-  }
-
-  LaunchedEffect(selectedSpeciesId) {
-    if (selectedSpeciesId != null) {
-      focusRequester.requestFocus()
-    }
-  }
+  val starterRow = remember { GameConfig.FISH_SPECIES.filter { it.tier == GameConfig.FishTier.STARTER } }
+  val midRow = remember { GameConfig.FISH_SPECIES.filter { it.tier == GameConfig.FishTier.MID } }
+  val rareRow = remember { GameConfig.FISH_SPECIES.filter { it.tier == GameConfig.FishTier.RARE } }
+  val rows = remember { listOf(starterRow, midRow, rareRow) }
 
   Column(
     modifier = Modifier
       .fillMaxSize()
-      .padding(horizontal = 12.dp, vertical = 6.dp),
+      .padding(horizontal = 10.dp, vertical = 4.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    // Top bar: either compact header OR the fish name entry box cleanly at the top above keyboard
-    AnimatedVisibility(
-      visible = activeSpecies != null,
-      enter = fadeIn() + slideInVertically { -it / 2 },
-      exit = fadeOut() + slideOutVertically { -it / 2 },
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(bottom = 3.dp),
+      verticalAlignment = Alignment.CenterVertically,
     ) {
-      if (activeSpecies != null) {
-        val sprites = remember(activeSpecies.id) { FishSprites.get(activeSpecies.id) }
-        PixelPanel(
-          modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 6.dp),
-          backgroundColor = TankPanelDark.copy(alpha = 0.96f),
-          borderColor = if (canStart) AquaPrimary else SickCoral,
-          borderWidth = 2.dp,
-          contentPadding = 10.dp,
+      if (!isReplacementMode) {
+        IconButton(
+          onClick = onBack,
+          modifier = Modifier.testTag("starter_back_button"),
         ) {
-          Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              PixelSprite(
-                bitmap = if (swimPhase >= 0.5f) sprites.frameB else sprites.frameA,
-                contentDescription = activeSpecies.displayName,
-                modifier = Modifier.size(width = 48.dp, height = 34.dp),
-              )
-              OutlinedTextField(
-                value = fishName,
-                onValueChange = onFishNameChange,
-                singleLine = true,
-                label = { Text("${stringResource(R.string.fish_name_label)} (${activeSpecies.displayName})") },
-                isError = !canStart,
-                keyboardOptions = KeyboardOptions(
-                  capitalization = KeyboardCapitalization.Words,
-                  imeAction = ImeAction.Done,
-                ),
-                keyboardActions = KeyboardActions(
-                  onDone = {
-                    if (canStart) {
-                      focusManager.clearFocus()
-                      onStart()
-                    }
-                  },
-                ),
-                colors = OutlinedTextFieldDefaults.colors(
-                  focusedBorderColor = AquaPrimary,
-                  unfocusedBorderColor = TankBorderHighlight,
-                  focusedLabelColor = AquaPrimary,
-                  unfocusedLabelColor = SandMuted,
-                  focusedTextColor = SandCream,
-                  unfocusedTextColor = SandCream,
-                  cursorColor = AquaPrimary,
-                ),
-                modifier = Modifier
-                  .weight(1f)
-                  .focusRequester(focusRequester)
-                  .testTag("fish_name_input"),
-              )
-              IconButton(
-                onClick = onRandomizeName,
-                modifier = Modifier
-                  .background(TankPanelElevated, RoundedCornerShape(8.dp))
-                  .border(1.dp, TankBorderHighlight, RoundedCornerShape(8.dp))
-                  .testTag("random_fish_name_button"),
-              ) {
-                Icon(
-                  imageVector = Icons.Default.Casino,
-                  contentDescription = stringResource(R.string.random_name_cd),
-                  tint = CoinGold,
-                )
-              }
-              Button(
-                onClick = {
-                  focusManager.clearFocus()
-                  onStart()
-                },
-                enabled = canStart,
-                colors = ButtonDefaults.buttonColors(
-                  containerColor = CoralAccent,
-                  contentColor = CoralOnMain,
-                ),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                  .height(48.dp)
-                  .testTag("start_tank_button"),
-              ) {
-                Text(
-                  text = stringResource(R.string.confirm_button),
-                  style = MaterialTheme.typography.labelLarge,
-                )
-              }
-              IconButton(
-                onClick = {
-                  focusManager.clearFocus()
-                  onDismissNameBox()
-                },
-                modifier = Modifier.testTag("close_fish_name_button"),
-              ) {
-                Icon(
-                  imageVector = Icons.Default.Close,
-                  contentDescription = stringResource(R.string.cancel_button),
-                  tint = SandMuted,
-                )
-              }
-            }
-          }
-        }
-      }
-    }
-
-    if (activeSpecies == null) {
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        if (!isReplacementMode) {
-          IconButton(
-            onClick = onBack,
-            modifier = Modifier.testTag("starter_back_button"),
-          ) {
-            Icon(
-              imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-              contentDescription = stringResource(R.string.back_button),
-              tint = SandCream,
-            )
-          }
-        }
-        Column(modifier = Modifier.weight(1f)) {
-          Text(
-            text = stringResource(
-              if (isReplacementMode) R.string.replacement_title else R.string.starter_title,
-            ),
-            style = MaterialTheme.typography.titleLarge,
-            color = SandCream,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-          Text(
-            text = if (isReplacementMode) {
-              stringResource(R.string.replacement_subtitle)
-            } else {
-              "${stringResource(R.string.greeting_player, playerName)} ${stringResource(R.string.starter_subtitle_tap)}"
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = SandMuted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+          Icon(
+            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+            contentDescription = stringResource(R.string.back_button),
+            tint = SandCream,
           )
         }
       }
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = stringResource(
+            if (isReplacementMode) R.string.replacement_title else R.string.starter_title,
+          ),
+          style = MaterialTheme.typography.titleMedium,
+          fontFamily = FredokaFont,
+          color = SandCream,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+          text = if (isReplacementMode) {
+            stringResource(R.string.replacement_subtitle)
+          } else {
+            "${stringResource(R.string.greeting_player, playerName)} ${stringResource(R.string.starter_subtitle_tap)}"
+          },
+          style = MaterialTheme.typography.labelSmall,
+          color = SandMuted,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
     }
 
-    // All 10 fish visible at once in 2 rows of 5 (Row 1 = 5 free basic, Row 2 = 5 locked premium)
+    // All 15 fish visible at once in 3 rows of 5 (Starter / Mid / Rare)
     Column(
       modifier = Modifier
         .weight(1f)
         .fillMaxWidth(),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
+      verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-      Row(
-        modifier = Modifier
-          .weight(1f)
-          .fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        basicFish.forEach { species ->
-          StarterFishCard(
-            species = species,
-            selected = species.id == selectedSpeciesId,
-            swimFrameB = swimPhase >= 0.5f,
-            onClick = { onSelectSpecies(species) },
-            modifier = Modifier
-              .weight(1f)
-              .fillMaxHeight(),
-          )
-        }
-      }
-      Row(
-        modifier = Modifier
-          .weight(1f)
-          .fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        premiumFish.forEach { species ->
-          StarterFishCard(
-            species = species,
-            selected = false,
-            swimFrameB = false,
-            onClick = {},
-            modifier = Modifier
-              .weight(1f)
-              .fillMaxHeight(),
-          )
+      rows.forEach { rowSpecies ->
+        Row(
+          modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+          rowSpecies.forEach { species ->
+            StarterFishCard(
+              species = species,
+              selected = species.id == selectedSpeciesId,
+              swimFrameB = swimPhase >= 0.5f,
+              onClick = { onTapSpecies(species) },
+              modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+            )
+          }
         }
       }
     }
@@ -699,31 +527,36 @@ private fun StarterFishCard(
 ) {
   val locked = !species.isBasic
   val spriteSet = remember(species.id) { FishSprites.get(species.id) }
+  val tierColor = when (species.tier) {
+    GameConfig.FishTier.STARTER -> KelpGreen
+    GameConfig.FishTier.MID -> AquaPrimary
+    GameConfig.FishTier.RARE -> CoinGold
+  }
   val borderColor = when {
     selected -> CoralAccent
-    locked -> TankBorderHighlight.copy(alpha = 0.35f)
-    else -> TankBorderHighlight
+    locked -> tierColor.copy(alpha = 0.42f)
+    else -> KelpGreen.copy(alpha = 0.85f)
   }
   val bgColor = when {
     selected -> TankPanelElevated.copy(alpha = 0.96f)
-    locked -> TankPanelDark.copy(alpha = 0.72f)
-    else -> TankPanelDark.copy(alpha = 0.90f)
+    locked -> TankPanelDark.copy(alpha = 0.78f)
+    else -> TankPanelDark.copy(alpha = 0.92f)
   }
 
   Surface(
     color = bgColor,
-    shape = RoundedCornerShape(10.dp),
+    shape = RoundedCornerShape(9.dp),
     modifier = modifier
-      .border(if (selected) 2.5.dp else 1.5.dp, borderColor, RoundedCornerShape(10.dp))
-      .clip(RoundedCornerShape(10.dp))
-      .clickable(enabled = !locked, onClick = onClick)
+      .border(if (selected) 2.dp else 1.2.dp, borderColor, RoundedCornerShape(9.dp))
+      .clip(RoundedCornerShape(9.dp))
+      .clickable(onClick = onClick)
       .testTag("fish_card_${species.id}"),
   ) {
     Column(
       modifier = Modifier
         .fillMaxSize()
-        .padding(horizontal = 6.dp, vertical = 6.dp)
-        .alpha(if (locked) 0.72f else 1f),
+        .padding(horizontal = 4.dp, vertical = 3.dp)
+        .alpha(if (locked) 0.84f else 1f),
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -737,18 +570,21 @@ private fun StarterFishCard(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
               .background(Color(0xFF282436), RoundedCornerShape(4.dp))
-              .padding(horizontal = 5.dp, vertical = 1.dp),
+              .padding(horizontal = 4.dp, vertical = 0.5.dp),
           ) {
             Icon(
               imageVector = Icons.Default.Lock,
               contentDescription = null,
               tint = CoinGold,
-              modifier = Modifier.size(11.dp),
+              modifier = Modifier.size(9.dp),
             )
             Spacer(Modifier.width(2.dp))
             Text(
               text = "${species.price}",
-              style = MaterialTheme.typography.labelSmall,
+              fontFamily = FredokaFont,
+              fontWeight = FontWeight.Bold,
+              fontSize = 8.5.sp,
+              lineHeight = 10.sp,
               color = CoinGold,
               maxLines = 1,
             )
@@ -756,22 +592,23 @@ private fun StarterFishCard(
         } else {
           Text(
             text = stringResource(R.string.badge_free),
-            style = MaterialTheme.typography.labelSmall,
+            fontFamily = FredokaFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = 8.5.sp,
+            lineHeight = 10.sp,
             color = KelpGreen,
             modifier = Modifier
               .background(KelpGreen.copy(alpha = 0.16f), RoundedCornerShape(4.dp))
-              .padding(horizontal = 5.dp, vertical = 1.dp),
+              .padding(horizontal = 4.dp, vertical = 0.5.dp),
           )
         }
-
-        if (selected) {
-          Icon(
-            imageVector = Icons.Default.CheckCircle,
-            contentDescription = null,
-            tint = CoralAccent,
-            modifier = Modifier.size(16.dp),
-          )
-        }
+        Text(
+          text = species.tier.label,
+          fontSize = 7.5.sp,
+          lineHeight = 9.sp,
+          color = tierColor.copy(alpha = 0.85f),
+          maxLines = 1,
+        )
       }
 
       PixelSprite(
@@ -785,9 +622,11 @@ private fun StarterFishCard(
 
       Text(
         text = species.displayName,
-        style = MaterialTheme.typography.labelMedium,
+        fontFamily = FredokaFont,
         fontWeight = FontWeight.Bold,
-        color = if (locked) SandMuted else SandCream,
+        fontSize = 10.sp,
+        lineHeight = 11.sp,
+        color = if (locked) SandCream.copy(alpha = 0.88f) else SandCream,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         textAlign = TextAlign.Center,

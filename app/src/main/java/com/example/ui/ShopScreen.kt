@@ -93,6 +93,7 @@ import com.example.game.MarketEngine
 import com.example.game.ShopEngine
 import com.example.game.data.FishEntity
 import com.example.game.data.OwnedItemEntity
+import com.example.game.sprites.FishColorMorph
 import com.example.game.sprites.FishSprites
 import com.example.ui.art.CoinArt
 import com.example.ui.art.SampleItemArtCanvas
@@ -139,7 +140,7 @@ fun ShopScreen(
   onUpgrade: (String) -> Unit,
   onEquip: (String) -> Unit,
   onPreview: (String) -> Unit,
-  onBuyNewFish: (speciesId: String, name: String) -> Unit,
+  onBuyNewFish: (speciesId: String, colorVariant: Int, name: String) -> Unit,
   onReleaseFish: (fishId: Long) -> Unit,
   onBack: () -> Unit,
 ) {
@@ -244,11 +245,11 @@ fun ShopScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                   ) {
                     pair.forEach { species ->
-                      val check = MarketEngine.checkBuyFish(player, uiState.fishList.size, species.id)
+                      val check = MarketEngine.checkBuyFish(player, uiState.ownedItems, uiState.fishList.size, species.id)
                       FishShopGridCard(
                         species = species,
                         buyCheck = check,
-                        onBuyClick = { pendingBuySpecies = species },
+                        onTapFish = { pendingBuySpecies = species },
                         modifier = Modifier.weight(1f),
                       )
                     }
@@ -350,10 +351,24 @@ fun ShopScreen(
   }
 
   pendingBuySpecies?.let { species ->
-    NameNewFishDialog(
+    val check = MarketEngine.checkBuyFish(player, uiState.ownedItems, uiState.fishList.size, species.id)
+    val requirements = MarketEngine.requirementsFor(species.id, player, uiState.ownedItems)
+    val statusReason = when (check) {
+      MarketEngine.BuyFishCheck.Allowed -> null
+      MarketEngine.BuyFishCheck.LockedByLevel -> "Level ${GameConfig.FISH_TAB_UNLOCK_LEVEL} needed"
+      MarketEngine.BuyFishCheck.TankFull -> stringResource(R.string.fish_tank_full)
+      is MarketEngine.BuyFishCheck.RequirementsNotMet ->
+        if (check.unmet.any { it.comingSoon }) "Needs Phase 2 items" else "${check.unmet.size} req. needed"
+      is MarketEngine.BuyFishCheck.NotEnoughCoins -> "Need ${check.price} coins"
+    }
+    FishDetailDialog(
       species = species,
-      onConfirm = { name ->
-        onBuyNewFish(species.id, name)
+      isFreeStarter = false,
+      canSelectAndBuy = check is MarketEngine.BuyFishCheck.Allowed,
+      statusReason = statusReason,
+      requirements = requirements,
+      onConfirm = { colorVariant, name ->
+        onBuyNewFish(species.id, colorVariant, name)
         pendingBuySpecies = null
       },
       onDismiss = { pendingBuySpecies = null },
@@ -1032,17 +1047,24 @@ private fun FoodGridCard(
 private fun FishShopGridCard(
   species: GameConfig.FishSpecies,
   buyCheck: MarketEngine.BuyFishCheck,
-  onBuyClick: () -> Unit,
+  onTapFish: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val sprites = remember(species.id) { FishSprites.get(species.id) }
   val canBuy = buyCheck is MarketEngine.BuyFishCheck.Allowed
+  val tierColor = when (species.tier) {
+    GameConfig.FishTier.STARTER -> SeafoamStroke
+    GameConfig.FishTier.MID -> AquaPrimary
+    GameConfig.FishTier.RARE -> SunnyYellowDark
+  }
+  val hasUnmetReqs = buyCheck is MarketEngine.BuyFishCheck.RequirementsNotMet
 
   Column(
     modifier = modifier
       .clip(RoundedCornerShape(16.dp))
       .background(SeafoamCard)
-      .border(width = 1.5.dp, color = if (species.isBasic) SeafoamStroke else SunnyYellowDark, shape = RoundedCornerShape(16.dp))
+      .border(width = 1.5.dp, color = tierColor, shape = RoundedCornerShape(16.dp))
+      .clickable(onClick = onTapFish)
       .padding(8.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
@@ -1057,6 +1079,36 @@ private fun FishShopGridCard(
       contentAlignment = Alignment.Center,
     ) {
       PixelSprite(bitmap = sprites.frameA, contentDescription = species.displayName, modifier = Modifier.fillMaxSize())
+      Text(
+        text = species.tier.label,
+        fontFamily = FredokaFont,
+        fontWeight = FontWeight.Bold,
+        fontSize = 9.sp,
+        color = Color.White,
+        modifier = Modifier
+          .align(Alignment.TopStart)
+          .background(
+            when (species.tier) {
+              GameConfig.FishTier.STARTER -> KelpGreen.copy(alpha = 0.85f)
+              GameConfig.FishTier.MID -> DeepTealPanel.copy(alpha = 0.88f)
+              GameConfig.FishTier.RARE -> CoralShadow.copy(alpha = 0.90f)
+            },
+            RoundedCornerShape(6.dp),
+          )
+          .padding(horizontal = 5.dp, vertical = 1.dp),
+      )
+      if (hasUnmetReqs) {
+        Icon(
+          imageVector = Icons.Default.Lock,
+          contentDescription = null,
+          tint = SunnyYellow,
+          modifier = Modifier
+            .align(Alignment.TopEnd)
+            .background(TankPanelDark.copy(alpha = 0.85f), CircleShape)
+            .padding(3.dp)
+            .size(13.dp),
+        )
+      }
     }
     Spacer(Modifier.height(5.dp))
     Text(species.displayName, fontFamily = FredokaFont, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = SeafoamTextDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1069,14 +1121,22 @@ private fun FishShopGridCard(
     }
     Spacer(Modifier.height(5.dp))
     Button(
-      onClick = onBuyClick,
-      enabled = canBuy,
-      colors = ButtonDefaults.buttonColors(containerColor = CoralMain, contentColor = CoralOnMain),
+      onClick = onTapFish,
+      colors = ButtonDefaults.buttonColors(
+        containerColor = if (canBuy) CoralMain else DeepTealPanel,
+        contentColor = if (canBuy) CoralOnMain else SandCream,
+      ),
       shape = RoundedCornerShape(12.dp),
       modifier = Modifier.fillMaxWidth().height(48.dp).testTag("buy_species_${species.id}"),
     ) {
-      val label = if (buyCheck is MarketEngine.BuyFishCheck.TankFull) stringResource(R.string.fish_tank_full) else stringResource(R.string.shop_buy)
-      Text(label, fontFamily = FredokaFont, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+      val label = when (buyCheck) {
+        MarketEngine.BuyFishCheck.Allowed -> stringResource(R.string.shop_buy)
+        MarketEngine.BuyFishCheck.TankFull -> stringResource(R.string.fish_tank_full)
+        is MarketEngine.BuyFishCheck.RequirementsNotMet -> "Locked · View"
+        is MarketEngine.BuyFishCheck.NotEnoughCoins -> "View"
+        MarketEngine.BuyFishCheck.LockedByLevel -> "View"
+      }
+      Text(label, fontFamily = FredokaFont, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
   }
 }
@@ -1090,7 +1150,8 @@ private fun MarketFishGridCard(
   modifier: Modifier = Modifier,
 ) {
   val species = remember(fish.speciesId) { GameConfig.findSpecies(fish.speciesId) }
-  val sprites = remember(fish.speciesId) { FishSprites.get(fish.speciesId) }
+  val sprites = remember(fish.speciesId, fish.colorVariant) { FishSprites.get(fish.speciesId, fish.colorVariant) }
+  val variant = remember(fish.speciesId, fish.colorVariant) { FishColorMorph.variantMeta(fish.speciesId, fish.colorVariant) }
   val daysOwned = remember(fish.addedAtEpochMs, effectiveNowMs) { CareEngine.daysInTank(fish.addedAtEpochMs, effectiveNowMs) }
   val refund = GameConfig.fishReleasePrice(fish.speciesId)
 
@@ -1115,7 +1176,7 @@ private fun MarketFishGridCard(
     }
     Spacer(Modifier.height(4.dp))
     Text(fish.name, fontFamily = FredokaFont, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = SeafoamTextDark, maxLines = 1)
-    Text(species.displayName, fontFamily = NunitoFont, fontWeight = FontWeight.Bold, fontSize = 10.sp, color = DeepTealPanel, maxLines = 1)
+    Text("${species.displayName} · ${variant.name}", fontFamily = NunitoFont, fontWeight = FontWeight.Bold, fontSize = 9.5.sp, color = DeepTealPanel, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Text(
       text = when (daysOwned) {
         0 -> stringResource(R.string.fish_days_today)
@@ -1178,129 +1239,6 @@ private fun LockedTabCard(
       Text(description, style = MaterialTheme.typography.bodyLarge, color = SandMuted, textAlign = TextAlign.Center)
       Spacer(Modifier.height(8.dp))
       Text("Your level: $currentLevel / $levelNeeded", style = MaterialTheme.typography.labelLarge, color = AquaPrimary)
-    }
-  }
-}
-
-@Composable
-private fun NameNewFishDialog(
-  species: GameConfig.FishSpecies,
-  onConfirm: (String) -> Unit,
-  onDismiss: () -> Unit,
-) {
-  var name by remember(species.id) { mutableStateOf(GameConfig.randomCuteName()) }
-  var confirmingName by remember(species.id) { mutableStateOf(false) }
-  val validation = remember(name) { GameConfig.validateName(name) }
-  val canSave = validation is GameConfig.NameValidation.Valid
-  val cleanName = remember(name) { GameConfig.sanitizeName(name) }
-  val sprites = remember(species.id) { FishSprites.get(species.id) }
-
-  if (confirmingName) {
-    PermanentNameConfirmDialog(
-      message = stringResource(R.string.confirm_fish_name_body, cleanName),
-      onEdit = { confirmingName = false },
-      onConfirm = {
-        confirmingName = false
-        onConfirm(cleanName)
-      },
-    )
-    return
-  }
-
-  Dialog(
-    onDismissRequest = onDismiss,
-    properties = DialogProperties(
-      decorFitsSystemWindows = false,
-      usePlatformDefaultWidth = false,
-    ),
-  ) {
-    KeepDialogImmersive()
-    Box(
-      modifier = Modifier
-        .fillMaxSize()
-        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-        .imePadding()
-        .padding(horizontal = 16.dp, vertical = 10.dp),
-      contentAlignment = Alignment.TopCenter,
-    ) {
-      PixelPanel(
-        modifier = Modifier
-          .fillMaxWidth()
-          .widthIn(max = 560.dp),
-        backgroundColor = TankPanelDark,
-        borderColor = AquaPrimary,
-        borderWidth = 2.5.dp,
-        contentPadding = 12.dp,
-      ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            PixelSprite(
-              bitmap = sprites.frameA,
-              contentDescription = species.displayName,
-              modifier = Modifier.size(width = 52.dp, height = 36.dp),
-            )
-            OutlinedTextField(
-              value = name,
-              onValueChange = { if (it.length <= 20) name = it },
-              singleLine = true,
-              label = { Text(stringResource(R.string.buy_fish_dialog_title, species.displayName)) },
-              isError = !canSave,
-              colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = AquaPrimary,
-                unfocusedBorderColor = TankBorderHighlight,
-                focusedLabelColor = AquaPrimary,
-                unfocusedLabelColor = SandMuted,
-                focusedTextColor = SandCream,
-                unfocusedTextColor = SandCream,
-                cursorColor = AquaPrimary,
-              ),
-              modifier = Modifier.weight(1f).testTag("new_fish_name_input"),
-            )
-            IconButton(
-              onClick = { name = GameConfig.randomCuteName(excluding = name) },
-              modifier = Modifier
-                .background(TankPanelElevated, RoundedCornerShape(8.dp))
-                .border(1.dp, TankBorderHighlight, RoundedCornerShape(8.dp))
-                .testTag("new_fish_random_name"),
-            ) {
-              Icon(Icons.Default.Casino, stringResource(R.string.random_name_cd), tint = CoinGold)
-            }
-            Button(
-              onClick = { confirmingName = true },
-              enabled = canSave,
-              colors = ButtonDefaults.buttonColors(containerColor = CoralMain, contentColor = CoralOnMain),
-              shape = RoundedCornerShape(8.dp),
-              modifier = Modifier.height(48.dp).testTag("new_fish_confirm_button"),
-            ) {
-              Text(stringResource(R.string.confirm_button), style = MaterialTheme.typography.labelLarge)
-            }
-          }
-          Spacer(Modifier.height(4.dp))
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-          ) {
-            val hint = when (validation) {
-              GameConfig.NameValidation.TooShort -> stringResource(R.string.name_error_empty)
-              GameConfig.NameValidation.TooLong -> stringResource(R.string.name_error_too_long)
-              is GameConfig.NameValidation.Valid -> "${validation.name.length} / ${GameConfig.NAME_MAX_LENGTH} · ${species.price} coins"
-            }
-            Text(hint, style = MaterialTheme.typography.labelSmall, color = if (canSave) SandMuted else SickCoral)
-            OutlinedButton(
-              onClick = onDismiss,
-              shape = RoundedCornerShape(8.dp),
-              modifier = Modifier.height(48.dp),
-            ) {
-              Text(stringResource(R.string.cancel_button), style = MaterialTheme.typography.labelLarge)
-            }
-          }
-        }
-      }
     }
   }
 }

@@ -87,6 +87,7 @@ data class TankVisualLoadout(
 private class SwimmingFishState(
   val fishId: Long,
   val speciesId: String,
+  var colorVariant: Int = 0,
   var name: String,
   var x: Float,
   var y: Float,
@@ -228,6 +229,7 @@ fun TankCanvas(
       val existing = swimStates.firstOrNull { it.fishId == entity.id }
       if (existing != null) {
         existing.name = entity.name
+        existing.colorVariant = entity.colorVariant
       } else if (entity.id !in existingIds) {
         val species = GameConfig.findSpecies(entity.speciesId)
         val startX = entity.posX.coerceIn(GameConfig.TANK_LEFT_X + 48f, GameConfig.TANK_RIGHT_X - 48f)
@@ -238,6 +240,7 @@ fun TankCanvas(
           SwimmingFishState(
             fishId = entity.id,
             speciesId = entity.speciesId,
+            colorVariant = entity.colorVariant,
             name = entity.name,
             x = startX,
             y = startY,
@@ -1229,7 +1232,7 @@ private fun DrawScope.drawSingleSwimmingFish(
 ) {
   val isFishSick = mood < GameConfig.SICK_HAPPINESS_THRESHOLD
   val isFishBright = !isAllDead && mood >= GameConfig.BRIGHT_MOOD_THRESHOLD
-  val spriteSet = FishSprites.get(fish.speciesId)
+  val spriteSet = FishSprites.get(fish.speciesId, fish.colorVariant)
   val localTime = animTimeMs + fish.frameOffsetMs
   val bmp = when {
     isAllDead -> spriteSet.sickFrames[0]
@@ -1362,6 +1365,11 @@ private fun deadEyeOffsetFrac(speciesId: String): Pair<Float, Float> = when (spe
   "discus" -> 0.68f to 0.42f
   "betta" -> 0.76f to 0.45f
   "zebra_danio" -> 0.77f to 0.46f
+  "pearl_gourami" -> 0.74f to 0.47f
+  "ram_cichlid" -> 0.71f to 0.47f
+  "koi" -> 0.76f to 0.48f
+  "flowerhorn" -> 0.74f to 0.48f
+  "oscar" -> 0.74f to 0.46f
   else -> 0.73f to 0.45f
 }
 

@@ -40,6 +40,7 @@ data class GrowthPopupEvent(
   val fishId: Long,
   val fishName: String,
   val speciesId: String,
+  val colorVariant: Int = 0,
   val newStage: Int,
   val sizePercent: Int,
   val coinsEarned: Int,
@@ -321,8 +322,27 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     var updatedFishList = fishList
     val newGrowthEvents = mutableListOf<GrowthPopupEvent>()
 
-    // Check fish growth stages by age when fish are alive
-    if (!updated.allFishDead && !result.clockMovedBack && fishList.isNotEmpty()) {
+    // One-time v1.1 migration: sync existing fish growth stage by age with NO coins or popups
+    if (!updated.growthV11Synced) {
+      if (!result.clockMovedBack || fishList.isEmpty()) {
+        if (!updated.allFishDead && fishList.isNotEmpty()) {
+          val effectiveNow = CareEngine.effectiveNowMs(updated, wallNow)
+          updatedFishList = fishList.map { fish ->
+            val ageDays = CareEngine.daysInTank(fish.addedAtEpochMs, effectiveNow)
+            val targetStage = CareEngine.growthStageForDays(ageDays)
+            if (targetStage > fish.lastGrowthStage) {
+              val synced = fish.copy(lastGrowthStage = targetStage)
+              repository.updateFish(synced)
+              synced
+            } else {
+              fish
+            }
+          }
+        }
+        updated = updated.copy(growthV11Synced = true)
+      }
+    } else if (!updated.allFishDead && !result.clockMovedBack && fishList.isNotEmpty()) {
+      // Check fish growth stages by age when fish are alive
       val effectiveNow = CareEngine.effectiveNowMs(updated, wallNow)
       var growthCoinsTotal = 0
       updatedFishList = fishList.map { fish ->
@@ -339,6 +359,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
               fishId = grown.id,
               fishName = grown.name,
               speciesId = grown.speciesId,
+              colorVariant = grown.colorVariant,
               newStage = targetStage,
               sizePercent = CareEngine.growthPercentLabel(targetStage),
               coinsEarned = coinsEarned,
@@ -443,6 +464,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
   fun completeStarterSetup(
     playerNameRaw: String,
     speciesId: String,
+    colorVariant: Int,
     fishNameRaw: String,
   ) {
     val playerName = GameConfig.sanitizeName(playerNameRaw)
@@ -466,6 +488,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         lastOpenedEpochMs = wallNow,
         lightOn = true,
         showFishLabels = true,
+        growthV11Synced = true,
       )
       val starterFish = FishEntity(
         speciesId = species.id,
@@ -475,6 +498,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         posY = (GameConfig.TANK_WATER_TOP_Y + GameConfig.TANK_FLOOR_Y) * 0.5f,
         facingRight = true,
         lastGrowthStage = 0,
+        colorVariant = colorVariant.coerceIn(0, 2),
       )
       repository.savePlayerState(baseState)
       repository.insertFish(starterFish)
@@ -509,7 +533,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
-  fun completeReplacementFish(speciesId: String, fishNameRaw: String) {
+  fun completeReplacementFish(speciesId: String, colorVariant: Int, fishNameRaw: String) {
     val fishName = GameConfig.sanitizeName(fishNameRaw)
     val species = GameConfig.findSpecies(speciesId)
     if (fishName.isEmpty() || !species.isBasic) return
@@ -537,6 +561,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         posY = (GameConfig.TANK_WATER_TOP_Y + GameConfig.TANK_FLOOR_Y) * 0.5f,
         facingRight = true,
         lastGrowthStage = 0,
+        colorVariant = colorVariant.coerceIn(0, 2),
       )
       repository.savePlayerState(updatedState)
       repository.insertFish(newFish)
@@ -865,7 +890,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
   // ---- Phase 3B: Buy Fish, Market Release, Lucky Poop ----
 
-  fun buyNewFish(speciesId: String, fishNameRaw: String) {
+  fun buyNewFish(speciesId: String, colorVariant: Int, fishNameRaw: String) {
     viewModelScope.launch {
       val current = _uiState.value
       val effectiveNow = CareEngine.effectiveNowMs(current.playerState, System.currentTimeMillis())
@@ -873,8 +898,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
       val spawnY = GameConfig.TANK_WATER_TOP_Y + 48f + Random.nextFloat() * (GameConfig.TANK_FLOOR_Y - GameConfig.TANK_WATER_TOP_Y - 106f)
       val res = MarketEngine.buyFish(
         state = current.playerState,
+        ownedItems = current.ownedItems,
         fishCount = current.fishList.size,
         speciesId = speciesId,
+        colorVariant = colorVariant,
         fishNameRaw = fishNameRaw,
         effectiveNowMs = effectiveNow,
         spawnPosX = spawnX,
