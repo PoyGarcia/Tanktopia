@@ -197,6 +197,7 @@ class MainActivity : ComponentActivity() {
               onOpenShop = { viewModel.openShop() },
               onToggleLight = { viewModel.onToggleLight() },
               onGuideNext = { viewModel.advanceGuide() },
+              onGuideBack = { viewModel.previousGuideStep() },
               onGuideSkip = { viewModel.completeGuide() },
               onOpenSettings = { viewModel.openSettings() },
               onOpenCamera = { viewModel.openPhotoMode() },

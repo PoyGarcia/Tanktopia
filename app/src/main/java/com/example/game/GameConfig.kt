@@ -218,8 +218,8 @@ object GameConfig {
   const val XP_PER_LEVEL = 10
   const val LEVEL_COIN_MULTIPLIER = 20
   const val MAX_LEVEL_REWARD = 20
-  const val FISH_TAB_UNLOCK_LEVEL = 2
-  const val MARKET_UNLOCK_LEVEL = 5
+  const val FISH_TAB_UNLOCK_LEVEL = 5
+  const val MARKET_UNLOCK_LEVEL = 7
 
   const val DAWN_START_HOUR = 5
   const val DAY_START_HOUR = 7
@@ -233,13 +233,13 @@ object GameConfig {
 
   fun unlockForLevel(level: Int): String? = when (level) {
     FISH_TAB_UNLOCK_LEVEL -> "Fish tab unlocked — add new fish in Shop!"
-    MARKET_UNLOCK_LEVEL -> "Fish Market unlocked — release fish for coins in Shop!"
+    MARKET_UNLOCK_LEVEL -> "Market unlocked — sell fish and items in Shop!"
     else -> null
   }
 
   fun nextUnlockHint(currentLevel: Int): String? = when {
     currentLevel < FISH_TAB_UNLOCK_LEVEL -> "Level $FISH_TAB_UNLOCK_LEVEL: add a new fish"
-    currentLevel < MARKET_UNLOCK_LEVEL -> "Level $MARKET_UNLOCK_LEVEL: fish market"
+    currentLevel < MARKET_UNLOCK_LEVEL -> "Level $MARKET_UNLOCK_LEVEL: market"
     else -> null
   }
 
@@ -497,7 +497,7 @@ object GameConfig {
     if (id == null) null else ALL_SHOP_ITEMS.firstOrNull { it.id == id }
 
   // Phase 4: First-time guide & daily reminder defaults
-  const val GUIDE_STEP_COUNT = 4
+  const val GUIDE_STEP_COUNT = 6
   const val DEFAULT_REMINDER_HOUR = 18
   const val DEFAULT_REMINDER_MINUTE = 0
   const val REMINDER_CHANNEL_ID = "keep_fishing_daily_reminder"

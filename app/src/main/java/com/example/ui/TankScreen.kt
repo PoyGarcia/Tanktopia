@@ -90,6 +90,7 @@ import com.example.game.FishFacts
 import com.example.game.FloatingRewardEvent
 import com.example.game.GameConfig
 import com.example.game.GameUiState
+import com.example.game.ShopEngine
 import com.example.game.TankEffectEvent
 import com.example.game.data.FishEntity
 import com.example.game.sprites.FishSprites
@@ -150,6 +151,7 @@ fun TankScreen(
   onOpenShop: () -> Unit,
   onToggleLight: () -> Unit,
   onGuideNext: () -> Unit,
+  onGuideBack: () -> Unit = {},
   onGuideSkip: () -> Unit,
   onOpenSettings: () -> Unit,
   onOpenCamera: () -> Unit = {},
@@ -1297,6 +1299,7 @@ fun TankScreen(
         stepIndex = uiState.guideStep,
         targetBounds = guideBounds,
         onNext = onGuideNext,
+        onBack = onGuideBack,
         onSkip = onGuideSkip,
       )
     }

@@ -249,13 +249,13 @@ fun ShopScreen(
         )
       }
 
-      // Main 2-column grid content
+      // Main 3-column grid content
       LazyColumn(
         modifier = Modifier
           .weight(1f)
           .fillMaxWidth(),
-        contentPadding = PaddingValues(start = 10.dp, end = 8.dp, top = 4.dp, bottom = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         when (uiState.activeShopTab) {
           GameConfig.ShopTab.FISH -> {
@@ -277,12 +277,12 @@ fun ShopScreen(
                   )
                 }
               } else {
-                items(GameConfig.FISH_SPECIES.chunked(2)) { pair ->
+                items(GameConfig.FISH_SPECIES.chunked(3)) { rowItems ->
                   Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                   ) {
-                    pair.forEach { species ->
+                    rowItems.forEach { species ->
                       val check = MarketEngine.checkBuyFish(player, uiState.ownedItems, uiState.fishList.size, species.id, uiState.placedDecor)
                       FishShopGridCard(
                         species = species,
@@ -291,7 +291,7 @@ fun ShopScreen(
                         modifier = Modifier.weight(1f),
                       )
                     }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
                   }
                 }
               }
@@ -315,12 +315,12 @@ fun ShopScreen(
                     )
                   }
                 } else {
-                  items(uiState.fishList.chunked(2)) { pair ->
+                  items(uiState.fishList.chunked(3)) { rowItems ->
                     Row(
                       modifier = Modifier.fillMaxWidth(),
-                      horizontalArrangement = Arrangement.spacedBy(8.dp),
+                      horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                      pair.forEach { fish ->
+                      rowItems.forEach { fish ->
                         val check = MarketEngine.checkReleaseFish(player, uiState.fishList, fish, uiState.effectiveNowMs)
                         MarketFishGridCard(
                           fish = fish,
@@ -330,7 +330,7 @@ fun ShopScreen(
                           modifier = Modifier.weight(1f),
                         )
                       }
-                      if (pair.size == 1) Spacer(Modifier.weight(1f))
+                      repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
                     }
                   }
                 }
@@ -353,19 +353,19 @@ fun ShopScreen(
                       )
                     }
                   }
-                  items(sellableTargets.chunked(2)) { pair ->
+                  items(sellableTargets.chunked(3)) { rowItems ->
                     Row(
                       modifier = Modifier.fillMaxWidth(),
-                      horizontalArrangement = Arrangement.spacedBy(8.dp),
+                      horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                      pair.forEach { target ->
+                      rowItems.forEach { target ->
                         MarketItemGridCard(
                           target = target,
                           onSellClick = { pendingSellTarget = target },
                           modifier = Modifier.weight(1f),
                         )
                       }
-                      if (pair.size == 1) Spacer(Modifier.weight(1f))
+                      repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
                     }
                   }
                 }
@@ -383,12 +383,12 @@ fun ShopScreen(
           )
 
           GameConfig.ShopTab.FOOD -> {
-            items(GameConfig.FOOD_ITEMS.chunked(2)) { pair ->
+            items(GameConfig.FOOD_ITEMS.chunked(3)) { rowItems ->
               Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
               ) {
-                pair.forEach { item ->
+                rowItems.forEach { item ->
                   FoodGridCard(
                     item = item,
                     owned = uiState.ownedItems[item.id],
@@ -399,7 +399,7 @@ fun ShopScreen(
                     modifier = Modifier.weight(1f),
                   )
                 }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
               }
             }
           }
@@ -535,12 +535,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.shopItemGrid(
   onOpenMarketItems: () -> Unit = {},
 ) {
   val player = uiState.playerState
-  items(items.chunked(2)) { pair ->
+  items(items.chunked(3)) { rowItems ->
     Row(
       modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-      pair.forEach { item ->
+      rowItems.forEach { item ->
         val isEquipped = ShopEngine.equippedIdForCategory(player, item.category) == item.id
         val ownedCopiesCount = if (item.isDraggableDecor) {
           uiState.placedDecor.count { it.itemId == item.id }
@@ -571,7 +571,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.shopItemGrid(
           modifier = Modifier.weight(1f),
         )
       }
-      if (pair.size == 1) Spacer(Modifier.weight(1f))
+      repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
     }
   }
 }
@@ -892,22 +892,22 @@ private fun ShopItemGridCard(
 
   Column(
     modifier = modifier
-      .clip(RoundedCornerShape(16.dp))
+      .clip(RoundedCornerShape(14.dp))
       .background(SeafoamCard)
-      .border(width = if (isEquipped) 2.5.dp else 1.5.dp, color = borderColor, shape = RoundedCornerShape(16.dp))
-      .padding(8.dp),
+      .border(width = if (isEquipped) 2.5.dp else 1.5.dp, color = borderColor, shape = RoundedCornerShape(14.dp))
+      .padding(6.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    // Large centered proportional artwork on top
+    // Centered proportional artwork on top
     Box(
       modifier = Modifier
         .fillMaxWidth()
-        .height(78.dp)
-        .clip(RoundedCornerShape(12.dp))
+        .height(60.dp)
+        .clip(RoundedCornerShape(10.dp))
         .background(
           Brush.verticalGradient(listOf(Color(0xFF1A5E75), Color(0xFF0E3C4F))),
         )
-        .border(1.dp, DeepTealStroke.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+        .border(1.dp, DeepTealStroke.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
         .padding(4.dp),
       contentAlignment = Alignment.Center,
     ) {
@@ -917,35 +917,35 @@ private fun ShopItemGridCard(
           text = "x$ownedCopiesCount",
           fontFamily = FredokaFont,
           fontWeight = FontWeight.Bold,
-          fontSize = 10.sp,
+          fontSize = 9.sp,
           color = SeafoamTextDark,
           modifier = Modifier
             .align(Alignment.TopEnd)
             .background(SunnyYellow, RoundedCornerShape(8.dp))
-            .padding(horizontal = 5.dp, vertical = 1.dp),
+            .padding(horizontal = 4.dp, vertical = 1.dp),
         )
       } else if (isOwned && item.isUpgradeable) {
         Text(
           text = stringResource(R.string.shop_level_chip, level),
           fontFamily = FredokaFont,
           fontWeight = FontWeight.Bold,
-          fontSize = 10.sp,
+          fontSize = 9.sp,
           color = SeafoamTextDark,
           modifier = Modifier
             .align(Alignment.TopEnd)
             .background(SunnyYellow, RoundedCornerShape(8.dp))
-            .padding(horizontal = 5.dp, vertical = 1.dp),
+            .padding(horizontal = 4.dp, vertical = 1.dp),
         )
       }
     }
 
-    Spacer(Modifier.height(5.dp))
+    Spacer(Modifier.height(3.dp))
 
     Text(
       text = item.name,
       fontFamily = FredokaFont,
       fontWeight = FontWeight.Bold,
-      fontSize = 13.sp,
+      fontSize = 12.sp,
       color = SeafoamTextDark,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
@@ -957,14 +957,14 @@ private fun ShopItemGridCard(
       text = effectText,
       fontFamily = NunitoFont,
       fontWeight = FontWeight.Bold,
-      fontSize = 11.sp,
+      fontSize = 10.sp,
       color = DeepTealPanel,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
       textAlign = TextAlign.Center,
     )
 
-    Spacer(Modifier.height(3.dp))
+    Spacer(Modifier.height(2.dp))
 
     // Price or Next Upgrade hint
     if (!isOwned) {
@@ -973,9 +973,10 @@ private fun ShopItemGridCard(
           text = stringResource(R.string.decor_limit_reached),
           fontFamily = FredokaFont,
           fontWeight = FontWeight.Bold,
-          fontSize = 9.5.sp,
+          fontSize = 9.sp,
+          lineHeight = 11.sp,
           color = CoralShadow,
-          maxLines = 1,
+          maxLines = 2,
           overflow = TextOverflow.Ellipsis,
           textAlign = TextAlign.Center,
         )
@@ -985,6 +986,7 @@ private fun ShopItemGridCard(
           fontFamily = FredokaFont,
           fontWeight = FontWeight.Bold,
           fontSize = 9.5.sp,
+          lineHeight = 11.sp,
           color = CoralShadow,
           maxLines = 2,
           overflow = TextOverflow.Ellipsis,
@@ -992,13 +994,13 @@ private fun ShopItemGridCard(
         )
       } else {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-          CoinArt(modifier = Modifier.size(15.dp))
+          CoinArt(modifier = Modifier.size(14.dp))
           Spacer(Modifier.width(3.dp))
           Text(
             text = "${item.price}",
             fontFamily = FredokaFont,
             fontWeight = FontWeight.Bold,
-            fontSize = 12.sp,
+            fontSize = 11.5.sp,
             color = DeepTealStroke,
           )
         }
@@ -1008,7 +1010,7 @@ private fun ShopItemGridCard(
         text = "Lv.${level + 1}: ${GameConfig.effectLabel(item, level + 1)}",
         fontFamily = NunitoFont,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 10.sp,
+        fontSize = 9.5.sp,
         color = DeepTealPanel.copy(alpha = 0.85f),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -1018,43 +1020,43 @@ private fun ShopItemGridCard(
         text = if (isEquipped) stringResource(R.string.shop_equipped) else "Owned",
         fontFamily = FredokaFont,
         fontWeight = FontWeight.Bold,
-        fontSize = 11.sp,
+        fontSize = 10.5.sp,
         color = KelpGreen,
         maxLines = 1,
       )
     }
 
-    Spacer(Modifier.height(5.dp))
+    Spacer(Modifier.height(4.dp))
 
     // Action buttons (≥ 48dp touch height)
     if (!isOwned) {
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         if (item.isPreviewable) {
           IconButton(
             onClick = onPreview,
             modifier = Modifier
               .size(48.dp)
-              .clip(RoundedCornerShape(12.dp))
+              .clip(RoundedCornerShape(10.dp))
               .background(SeafoamCardMuted)
-              .border(1.2.dp, SeafoamStroke, RoundedCornerShape(12.dp))
+              .border(1.2.dp, SeafoamStroke, RoundedCornerShape(10.dp))
               .testTag("preview_${item.id}"),
           ) {
-            Icon(Icons.Default.Visibility, stringResource(R.string.shop_preview), tint = DeepTealPanel, modifier = Modifier.size(20.dp))
+            Icon(Icons.Default.Visibility, stringResource(R.string.shop_preview), tint = DeepTealPanel, modifier = Modifier.size(19.dp))
           }
         }
         if (blockedBySingleLimit) {
           Button(
             onClick = onOpenMarketItems,
             colors = ButtonDefaults.buttonColors(containerColor = SunnyYellow, contentColor = SeafoamTextDark),
-            shape = RoundedCornerShape(12.dp),
-            contentPadding = PaddingValues(horizontal = 4.dp),
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 3.dp),
             modifier = Modifier.weight(1f).height(48.dp).testTag("go_market_${item.id}"),
           ) {
             Text(
               text = stringResource(R.string.go_to_market_button),
               fontFamily = FredokaFont,
               fontWeight = FontWeight.Bold,
-              fontSize = 12.5.sp,
+              fontSize = 11.5.sp,
               maxLines = 1,
             )
           }
@@ -1063,56 +1065,56 @@ private fun ShopItemGridCard(
             onClick = onBuy,
             enabled = coins >= item.price && !atDecorCategoryLimit,
             colors = ButtonDefaults.buttonColors(containerColor = CoralMain, contentColor = CoralOnMain),
-            shape = RoundedCornerShape(12.dp),
-            contentPadding = PaddingValues(horizontal = 4.dp),
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 3.dp),
             modifier = Modifier.weight(1f).height(48.dp).testTag("buy_${item.id}"),
           ) {
             Text(
               text = if (isRepeatable && ownedCopiesCount > 0) "Buy +" else stringResource(R.string.shop_buy),
               fontFamily = FredokaFont,
               fontWeight = FontWeight.Bold,
-              fontSize = 13.sp,
+              fontSize = 12.sp,
               maxLines = 1,
             )
           }
         }
       }
     } else {
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         if (item.isPreviewable && upgradePrice == null) {
           IconButton(
             onClick = onPreview,
             modifier = Modifier
               .size(48.dp)
-              .clip(RoundedCornerShape(12.dp))
+              .clip(RoundedCornerShape(10.dp))
               .background(SeafoamCardMuted)
-              .border(1.2.dp, SeafoamStroke, RoundedCornerShape(12.dp))
+              .border(1.2.dp, SeafoamStroke, RoundedCornerShape(10.dp))
               .testTag("preview_${item.id}"),
           ) {
-            Icon(Icons.Default.Visibility, stringResource(R.string.shop_preview), tint = DeepTealPanel, modifier = Modifier.size(20.dp))
+            Icon(Icons.Default.Visibility, stringResource(R.string.shop_preview), tint = DeepTealPanel, modifier = Modifier.size(19.dp))
           }
         }
         if (!isEquipped) {
           Button(
             onClick = onEquip,
             colors = ButtonDefaults.buttonColors(containerColor = DeepTealPanel, contentColor = SandCream),
-            shape = RoundedCornerShape(12.dp),
-            contentPadding = PaddingValues(horizontal = 4.dp),
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 3.dp),
             modifier = Modifier.weight(1f).height(48.dp).testTag("equip_${item.id}"),
           ) {
-            Text(stringResource(R.string.shop_equip), fontFamily = FredokaFont, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+            Text(stringResource(R.string.shop_equip), fontFamily = FredokaFont, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, maxLines = 1)
           }
         } else if (upgradePrice == null) {
           OutlinedButton(
             onClick = {},
             enabled = false,
-            shape = RoundedCornerShape(12.dp),
-            contentPadding = PaddingValues(horizontal = 4.dp),
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 3.dp),
             modifier = Modifier.weight(1f).height(48.dp),
           ) {
-            Icon(Icons.Default.Check, null, tint = KelpGreen, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(3.dp))
-            Text(stringResource(R.string.shop_equipped), fontFamily = FredokaFont, fontSize = 11.sp, color = KelpGreen, maxLines = 1)
+            Icon(Icons.Default.Check, null, tint = KelpGreen, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(2.dp))
+            Text(stringResource(R.string.shop_equipped), fontFamily = FredokaFont, fontSize = 10.5.sp, color = KelpGreen, maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
         }
         if (upgradePrice != null) {
@@ -1120,12 +1122,12 @@ private fun ShopItemGridCard(
             onClick = onUpgrade,
             enabled = coins >= upgradePrice,
             colors = ButtonDefaults.buttonColors(containerColor = SunnyYellow, contentColor = SeafoamTextDark),
-            shape = RoundedCornerShape(12.dp),
-            contentPadding = PaddingValues(horizontal = 4.dp),
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 3.dp),
             modifier = Modifier.weight(1f).height(48.dp).testTag("upgrade_${item.id}"),
           ) {
-            Icon(Icons.Default.ArrowUpward, null, modifier = Modifier.size(14.dp))
-            Text("$upgradePrice", fontFamily = FredokaFont, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+            Icon(Icons.Default.ArrowUpward, null, modifier = Modifier.size(13.dp))
+            Text("$upgradePrice", fontFamily = FredokaFont, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, maxLines = 1)
           }
         }
       }
@@ -1150,19 +1152,19 @@ private fun FoodGridCard(
 
   Column(
     modifier = modifier
-      .clip(RoundedCornerShape(16.dp))
+      .clip(RoundedCornerShape(14.dp))
       .background(SeafoamCard)
-      .border(width = if (isSelected) 2.5.dp else 1.5.dp, color = borderColor, shape = RoundedCornerShape(16.dp))
-      .padding(8.dp),
+      .border(width = if (isSelected) 2.5.dp else 1.5.dp, color = borderColor, shape = RoundedCornerShape(14.dp))
+      .padding(6.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
     Box(
       modifier = Modifier
         .fillMaxWidth()
-        .height(78.dp)
-        .clip(RoundedCornerShape(12.dp))
+        .height(60.dp)
+        .clip(RoundedCornerShape(10.dp))
         .background(Brush.verticalGradient(listOf(Color(0xFF1A5E75), Color(0xFF0E3C4F))))
-        .border(1.dp, DeepTealStroke.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+        .border(1.dp, DeepTealStroke.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
         .padding(4.dp),
       contentAlignment = Alignment.Center,
     ) {
@@ -1171,22 +1173,22 @@ private fun FoodGridCard(
         text = if (isPellets) "∞" else "$portions",
         fontFamily = FredokaFont,
         fontWeight = FontWeight.Bold,
-        fontSize = 11.sp,
+        fontSize = 10.sp,
         color = SeafoamTextDark,
         modifier = Modifier
           .align(Alignment.TopEnd)
           .background(SunnyYellow, RoundedCornerShape(8.dp))
-          .padding(horizontal = 6.dp, vertical = 1.dp),
+          .padding(horizontal = 5.dp, vertical = 1.dp),
       )
     }
 
-    Spacer(Modifier.height(5.dp))
+    Spacer(Modifier.height(3.dp))
 
     Text(
       text = item.name,
       fontFamily = FredokaFont,
       fontWeight = FontWeight.Bold,
-      fontSize = 13.sp,
+      fontSize = 12.sp,
       color = SeafoamTextDark,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
@@ -1195,65 +1197,66 @@ private fun FoodGridCard(
       text = GameConfig.effectLabel(item),
       fontFamily = NunitoFont,
       fontWeight = FontWeight.Bold,
-      fontSize = 10.sp,
+      fontSize = 9.5.sp,
       color = DeepTealPanel,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
     )
-    Spacer(Modifier.height(3.dp))
+    Spacer(Modifier.height(2.dp))
     if (!isPellets) {
       Row(verticalAlignment = Alignment.CenterVertically) {
-        CoinArt(modifier = Modifier.size(14.dp))
+        CoinArt(modifier = Modifier.size(13.dp))
         Spacer(Modifier.width(3.dp))
         Text(
           text = if (isMedicine) "${item.price} / 1 dose" else "${item.price} / 10x",
           fontFamily = FredokaFont,
           fontWeight = FontWeight.Bold,
-          fontSize = 11.sp,
+          fontSize = 10.5.sp,
           color = DeepTealStroke,
+          maxLines = 1,
         )
       }
     } else {
-      Text("Free", fontFamily = FredokaFont, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = KelpGreen)
+      Text("Free", fontFamily = FredokaFont, fontWeight = FontWeight.Bold, fontSize = 10.5.sp, color = KelpGreen)
     }
-    Spacer(Modifier.height(5.dp))
+    Spacer(Modifier.height(4.dp))
 
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
       if (!isPellets) {
         Button(
           onClick = onBuyPack,
           enabled = coins >= item.price,
           colors = ButtonDefaults.buttonColors(containerColor = CoralMain, contentColor = CoralOnMain),
-          shape = RoundedCornerShape(12.dp),
-          contentPadding = PaddingValues(horizontal = 4.dp),
+          shape = RoundedCornerShape(10.dp),
+          contentPadding = PaddingValues(horizontal = 3.dp),
           modifier = Modifier.weight(1f).height(48.dp).testTag("buy_food_${item.id}"),
         ) {
-          Text(stringResource(R.string.shop_buy), fontFamily = FredokaFont, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+          Text(stringResource(R.string.shop_buy), fontFamily = FredokaFont, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, maxLines = 1)
         }
       }
       if (isSelected) {
         OutlinedButton(
           onClick = {},
           enabled = false,
-          shape = RoundedCornerShape(12.dp),
-          contentPadding = PaddingValues(horizontal = 4.dp),
+          shape = RoundedCornerShape(10.dp),
+          contentPadding = PaddingValues(horizontal = 3.dp),
           modifier = Modifier.weight(1f).height(48.dp),
         ) {
-          Icon(Icons.Default.Check, null, tint = KelpGreen, modifier = Modifier.size(15.dp))
+          Icon(Icons.Default.Check, null, tint = KelpGreen, modifier = Modifier.size(14.dp))
           if (isPellets) {
-            Spacer(Modifier.width(3.dp))
-            Text(stringResource(R.string.shop_selected), fontFamily = FredokaFont, fontSize = 11.sp, color = KelpGreen, maxLines = 1)
+            Spacer(Modifier.width(2.dp))
+            Text(stringResource(R.string.shop_selected), fontFamily = FredokaFont, fontSize = 10.5.sp, color = KelpGreen, maxLines = 1)
           }
         }
       } else if (isPellets || portions > 0) {
         Button(
           onClick = onSelect,
           colors = ButtonDefaults.buttonColors(containerColor = DeepTealPanel, contentColor = SandCream),
-          shape = RoundedCornerShape(12.dp),
-          contentPadding = PaddingValues(horizontal = 4.dp),
+          shape = RoundedCornerShape(10.dp),
+          contentPadding = PaddingValues(horizontal = 3.dp),
           modifier = Modifier.weight(1f).height(48.dp).testTag("select_food_${item.id}"),
         ) {
-          Text("Use", fontFamily = FredokaFont, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+          Text("Use", fontFamily = FredokaFont, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, maxLines = 1)
         }
       }
     }
@@ -1278,20 +1281,20 @@ private fun FishShopGridCard(
 
   Column(
     modifier = modifier
-      .clip(RoundedCornerShape(16.dp))
+      .clip(RoundedCornerShape(14.dp))
       .background(SeafoamCard)
-      .border(width = 1.5.dp, color = tierColor, shape = RoundedCornerShape(16.dp))
+      .border(width = 1.5.dp, color = tierColor, shape = RoundedCornerShape(14.dp))
       .clickable(onClick = onTapFish)
-      .padding(8.dp),
+      .padding(6.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
     Box(
       modifier = Modifier
         .fillMaxWidth()
-        .height(78.dp)
-        .clip(RoundedCornerShape(12.dp))
+        .height(60.dp)
+        .clip(RoundedCornerShape(10.dp))
         .background(Brush.verticalGradient(listOf(Color(0xFF1A5E75), Color(0xFF0E3C4F))))
-        .border(1.dp, DeepTealStroke.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+        .border(1.dp, DeepTealStroke.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
         .padding(4.dp),
       contentAlignment = Alignment.Center,
     ) {
@@ -1300,7 +1303,7 @@ private fun FishShopGridCard(
         text = species.tier.label,
         fontFamily = FredokaFont,
         fontWeight = FontWeight.Bold,
-        fontSize = 9.sp,
+        fontSize = 8.5.sp,
         color = Color.White,
         modifier = Modifier
           .align(Alignment.TopStart)
@@ -1312,7 +1315,7 @@ private fun FishShopGridCard(
             },
             RoundedCornerShape(6.dp),
           )
-          .padding(horizontal = 5.dp, vertical = 1.dp),
+          .padding(horizontal = 4.dp, vertical = 1.dp),
       )
       if (hasUnmetReqs) {
         Icon(
@@ -1322,28 +1325,29 @@ private fun FishShopGridCard(
           modifier = Modifier
             .align(Alignment.TopEnd)
             .background(TankPanelDark.copy(alpha = 0.85f), CircleShape)
-            .padding(3.dp)
-            .size(13.dp),
+            .padding(2.5.dp)
+            .size(12.dp),
         )
       }
     }
-    Spacer(Modifier.height(5.dp))
-    Text(species.displayName, fontFamily = FredokaFont, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = SeafoamTextDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    Text(species.tagline, fontFamily = NunitoFont, fontWeight = FontWeight.Bold, fontSize = 10.sp, color = DeepTealPanel, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Spacer(Modifier.height(3.dp))
+    Text(species.displayName, fontFamily = FredokaFont, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = SeafoamTextDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(species.tagline, fontFamily = NunitoFont, fontWeight = FontWeight.Bold, fontSize = 9.5.sp, color = DeepTealPanel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Spacer(Modifier.height(2.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
-      CoinArt(modifier = Modifier.size(14.dp))
+      CoinArt(modifier = Modifier.size(13.dp))
       Spacer(Modifier.width(3.dp))
-      Text("${species.price}", fontFamily = FredokaFont, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = DeepTealStroke)
+      Text("${species.price}", fontFamily = FredokaFont, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = DeepTealStroke)
     }
-    Spacer(Modifier.height(5.dp))
+    Spacer(Modifier.height(4.dp))
     Button(
       onClick = onTapFish,
       colors = ButtonDefaults.buttonColors(
         containerColor = if (canBuy) CoralMain else DeepTealPanel,
         contentColor = if (canBuy) CoralOnMain else SandCream,
       ),
-      shape = RoundedCornerShape(12.dp),
+      shape = RoundedCornerShape(10.dp),
+      contentPadding = PaddingValues(horizontal = 4.dp),
       modifier = Modifier.fillMaxWidth().height(48.dp).testTag("buy_species_${species.id}"),
     ) {
       val label = when (buyCheck) {
@@ -1353,7 +1357,7 @@ private fun FishShopGridCard(
         is MarketEngine.BuyFishCheck.NotEnoughCoins -> "View"
         MarketEngine.BuyFishCheck.LockedByLevel -> "View"
       }
-      Text(label, fontFamily = FredokaFont, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Text(label, fontFamily = FredokaFont, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
   }
 }
@@ -1374,25 +1378,25 @@ private fun MarketFishGridCard(
 
   Column(
     modifier = modifier
-      .clip(RoundedCornerShape(16.dp))
+      .clip(RoundedCornerShape(14.dp))
       .background(SeafoamCard)
-      .border(1.5.dp, if (releaseCheck is MarketEngine.ReleaseCheck.Allowed) KelpGreen else SeafoamStroke, RoundedCornerShape(16.dp))
-      .padding(8.dp),
+      .border(1.5.dp, if (releaseCheck is MarketEngine.ReleaseCheck.Allowed) KelpGreen else SeafoamStroke, RoundedCornerShape(14.dp))
+      .padding(6.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
     Box(
       modifier = Modifier
         .fillMaxWidth()
-        .height(74.dp)
-        .clip(RoundedCornerShape(12.dp))
+        .height(60.dp)
+        .clip(RoundedCornerShape(10.dp))
         .background(Brush.verticalGradient(listOf(Color(0xFF1A5E75), Color(0xFF0E3C4F))))
         .padding(4.dp),
       contentAlignment = Alignment.Center,
     ) {
       PixelSprite(bitmap = sprites.frameA, contentDescription = fish.name, modifier = Modifier.fillMaxSize())
     }
-    Spacer(Modifier.height(4.dp))
-    Text(fish.name, fontFamily = FredokaFont, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = SeafoamTextDark, maxLines = 1)
+    Spacer(Modifier.height(3.dp))
+    Text(fish.name, fontFamily = FredokaFont, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = SeafoamTextDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Text("${species.displayName} · ${variant.name}", fontFamily = NunitoFont, fontWeight = FontWeight.Bold, fontSize = 9.5.sp, color = DeepTealPanel, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Text(
       text = when (daysOwned) {
@@ -1401,38 +1405,52 @@ private fun MarketFishGridCard(
         else -> stringResource(R.string.fish_days_many, daysOwned)
       },
       fontFamily = NunitoFont,
-      fontSize = 10.sp,
+      fontSize = 9.5.sp,
       color = DeepTealPanel.copy(alpha = 0.8f),
+      maxLines = 1,
     )
-    Spacer(Modifier.height(3.dp))
+    Spacer(Modifier.height(2.dp))
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-      CoinArt(modifier = Modifier.size(14.dp))
+      CoinArt(modifier = Modifier.size(13.dp))
       Spacer(Modifier.width(3.dp))
       Text(
         text = "$refund coins",
         fontFamily = FredokaFont,
         fontWeight = FontWeight.Bold,
-        fontSize = 12.sp,
+        fontSize = 11.5.sp,
         color = DeepTealStroke,
       )
     }
-    Spacer(Modifier.height(5.dp))
+    Spacer(Modifier.height(4.dp))
     when (releaseCheck) {
       is MarketEngine.ReleaseCheck.Allowed -> Button(
         onClick = onReleaseClick,
         colors = ButtonDefaults.buttonColors(containerColor = SunnyYellow, contentColor = SeafoamTextDark),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(10.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp),
         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("release_fish_${fish.id}"),
       ) {
-        CoinArt(modifier = Modifier.size(14.dp))
-        Spacer(Modifier.width(4.dp))
-        Text("+$refund", fontFamily = FredokaFont, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        CoinArt(modifier = Modifier.size(13.dp))
+        Spacer(Modifier.width(3.dp))
+        Text("+$refund", fontFamily = FredokaFont, fontWeight = FontWeight.Bold, fontSize = 12.sp)
       }
-      MarketEngine.ReleaseCheck.LastFish -> OutlinedButton(onClick = {}, enabled = false, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().height(48.dp)) {
-        Text(stringResource(R.string.market_last_fish), fontFamily = FredokaFont, fontSize = 10.sp, maxLines = 1)
+      MarketEngine.ReleaseCheck.LastFish -> OutlinedButton(
+        onClick = {},
+        enabled = false,
+        shape = RoundedCornerShape(10.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp),
+        modifier = Modifier.fillMaxWidth().height(48.dp),
+      ) {
+        Text(stringResource(R.string.market_last_fish), fontFamily = FredokaFont, fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
-      is MarketEngine.ReleaseCheck.TooYoung -> OutlinedButton(onClick = {}, enabled = false, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().height(48.dp)) {
-        Text(CareEngine.formatShortDuration(releaseCheck.remainingMs), fontFamily = FredokaFont, fontSize = 11.sp, maxLines = 1)
+      is MarketEngine.ReleaseCheck.TooYoung -> OutlinedButton(
+        onClick = {},
+        enabled = false,
+        shape = RoundedCornerShape(10.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp),
+        modifier = Modifier.fillMaxWidth().height(48.dp),
+      ) {
+        Text(CareEngine.formatShortDuration(releaseCheck.remainingMs), fontFamily = FredokaFont, fontSize = 10.5.sp, maxLines = 1)
       }
       MarketEngine.ReleaseCheck.LockedByLevel -> Unit
     }

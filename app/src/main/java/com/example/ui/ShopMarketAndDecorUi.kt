@@ -334,19 +334,19 @@ internal fun MarketItemGridCard(
   val item = target.item
   Column(
     modifier = modifier
-      .clip(RoundedCornerShape(16.dp))
+      .clip(RoundedCornerShape(14.dp))
       .background(SeafoamCard)
-      .border(1.5.dp, SeafoamStroke, RoundedCornerShape(16.dp))
-      .padding(8.dp),
+      .border(1.5.dp, SeafoamStroke, RoundedCornerShape(14.dp))
+      .padding(6.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
     Box(
       modifier = Modifier
         .fillMaxWidth()
-        .height(74.dp)
-        .clip(RoundedCornerShape(12.dp))
+        .height(60.dp)
+        .clip(RoundedCornerShape(10.dp))
         .background(Brush.verticalGradient(listOf(Color(0xFF1A5E75), Color(0xFF0E3C4F))))
-        .border(1.dp, DeepTealStroke.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+        .border(1.dp, DeepTealStroke.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
         .padding(4.dp),
       contentAlignment = Alignment.Center,
     ) {
@@ -356,7 +356,7 @@ internal fun MarketItemGridCard(
           text = status,
           fontFamily = FredokaFont,
           fontWeight = FontWeight.Bold,
-          fontSize = 9.sp,
+          fontSize = 8.5.sp,
           color = Color.White,
           modifier = Modifier
             .align(Alignment.TopStart)
@@ -364,7 +364,7 @@ internal fun MarketItemGridCard(
               if (status == "Stored") DeepTealPanel.copy(alpha = 0.9f) else KelpGreen.copy(alpha = 0.9f),
               RoundedCornerShape(6.dp),
             )
-            .padding(horizontal = 5.dp, vertical = 1.dp),
+            .padding(horizontal = 4.dp, vertical = 1.dp),
         )
       }
       if (item.isUpgradeable) {
@@ -372,22 +372,22 @@ internal fun MarketItemGridCard(
           text = stringResource(R.string.shop_level_chip, target.ownedLevel),
           fontFamily = FredokaFont,
           fontWeight = FontWeight.Bold,
-          fontSize = 9.5.sp,
+          fontSize = 9.sp,
           color = SeafoamTextDark,
           modifier = Modifier
             .align(Alignment.TopEnd)
             .background(SunnyYellow, RoundedCornerShape(8.dp))
-            .padding(horizontal = 5.dp, vertical = 1.dp),
+            .padding(horizontal = 4.dp, vertical = 1.dp),
         )
       }
     }
 
-    Spacer(Modifier.height(4.dp))
+    Spacer(Modifier.height(3.dp))
     Text(
       text = item.name,
       fontFamily = FredokaFont,
       fontWeight = FontWeight.Bold,
-      fontSize = 13.sp,
+      fontSize = 12.sp,
       color = SeafoamTextDark,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
@@ -397,28 +397,28 @@ internal fun MarketItemGridCard(
       text = item.category.label,
       fontFamily = NunitoFont,
       fontWeight = FontWeight.Bold,
-      fontSize = 10.sp,
+      fontSize = 9.5.sp,
       color = DeepTealPanel,
       maxLines = 1,
     )
-    Spacer(Modifier.height(5.dp))
+    Spacer(Modifier.height(4.dp))
     Button(
       onClick = onSellClick,
       colors = ButtonDefaults.buttonColors(containerColor = SunnyYellow, contentColor = SeafoamTextDark),
-      shape = RoundedCornerShape(12.dp),
-      contentPadding = PaddingValues(horizontal = 6.dp),
+      shape = RoundedCornerShape(10.dp),
+      contentPadding = PaddingValues(horizontal = 4.dp),
       modifier = Modifier
         .fillMaxWidth()
         .height(48.dp)
         .testTag("sell_${target.testTagSuffix}"),
     ) {
-      CoinArt(modifier = Modifier.size(14.dp))
-      Spacer(Modifier.width(4.dp))
+      CoinArt(modifier = Modifier.size(13.dp))
+      Spacer(Modifier.width(3.dp))
       Text(
         text = stringResource(R.string.market_sell_button, target.refundCoins),
         fontFamily = FredokaFont,
         fontWeight = FontWeight.Bold,
-        fontSize = 12.sp,
+        fontSize = 11.5.sp,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )

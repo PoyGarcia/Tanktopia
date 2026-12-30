@@ -1735,6 +1735,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
+  fun previousGuideStep() {
+    _uiState.update { current ->
+      if (current.guideStep > 0) current.copy(guideStep = current.guideStep - 1) else current
+    }
+  }
+
   fun completeGuide() {
     _uiState.update { it.copy(isGuideVisible = false, guideStep = 0) }
     viewModelScope.launch {

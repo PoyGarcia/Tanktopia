@@ -13,6 +13,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,17 +23,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,8 +60,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.game.GameConfig
 import com.example.ui.theme.AbyssDeep
 import com.example.ui.theme.AquaOnPrimary
 import com.example.ui.theme.AquaPrimary
@@ -77,16 +83,82 @@ enum class GuideTarget {
 private data class GuideStepMeta(
   val target: GuideTarget,
   val titleRes: Int,
-  val bodyRes: Int,
+  val bulletRes: List<Int>,
   val icon: ImageVector,
   val accent: Color,
 )
 
 private val GUIDE_STEPS = listOf(
-  GuideStepMeta(GuideTarget.FEED, R.string.guide_feed_title, R.string.guide_feed_body, Icons.Default.Restaurant, CoralAccent),
-  GuideStepMeta(GuideTarget.CHECK, R.string.guide_check_title, R.string.guide_check_body, Icons.Default.Favorite, KelpGreen),
-  GuideStepMeta(GuideTarget.COINS, R.string.guide_coins_title, R.string.guide_coins_body, Icons.Default.MonetizationOn, CoinGold),
-  GuideStepMeta(GuideTarget.SHOP, R.string.guide_shop_title, R.string.guide_shop_body, Icons.Default.Storefront, CoinGold),
+  GuideStepMeta(
+    target = GuideTarget.FEED,
+    titleRes = R.string.guide_care_title,
+    bulletRes = listOf(
+      R.string.guide_care_b1,
+      R.string.guide_care_b2,
+      R.string.guide_care_b3,
+      R.string.guide_care_b4,
+    ),
+    icon = Icons.Default.Restaurant,
+    accent = CoralAccent,
+  ),
+  GuideStepMeta(
+    target = GuideTarget.CHECK,
+    titleRes = R.string.guide_timers_title,
+    bulletRes = listOf(
+      R.string.guide_timers_b1,
+      R.string.guide_timers_b2,
+      R.string.guide_timers_b3,
+    ),
+    icon = Icons.Default.Schedule,
+    accent = AquaPrimary,
+  ),
+  GuideStepMeta(
+    target = GuideTarget.CHECK,
+    titleRes = R.string.guide_health_title,
+    bulletRes = listOf(
+      R.string.guide_health_b1,
+      R.string.guide_health_b2,
+      R.string.guide_health_b3,
+      R.string.guide_health_b4,
+    ),
+    icon = Icons.Default.Favorite,
+    accent = KelpGreen,
+  ),
+  GuideStepMeta(
+    target = GuideTarget.COINS,
+    titleRes = R.string.guide_coins_title,
+    bulletRes = listOf(
+      R.string.guide_coins_b1,
+      R.string.guide_coins_b2,
+      R.string.guide_coins_b3,
+      R.string.guide_coins_b4,
+    ),
+    icon = Icons.Default.MonetizationOn,
+    accent = CoinGold,
+  ),
+  GuideStepMeta(
+    target = GuideTarget.SHOP,
+    titleRes = R.string.guide_shop_title,
+    bulletRes = listOf(
+      R.string.guide_shop_b1,
+      R.string.guide_shop_b2,
+      R.string.guide_shop_b3,
+      R.string.guide_shop_b4,
+    ),
+    icon = Icons.Default.Storefront,
+    accent = CoinGold,
+  ),
+  GuideStepMeta(
+    target = GuideTarget.SHOP,
+    titleRes = R.string.guide_levels_title,
+    bulletRes = listOf(
+      R.string.guide_levels_b1,
+      R.string.guide_levels_b2,
+      R.string.guide_levels_b3,
+    ),
+    icon = Icons.Default.Star,
+    accent = AquaPrimary,
+  ),
 )
 
 @Composable
@@ -94,10 +166,13 @@ fun FirstTimeGuideOverlay(
   stepIndex: Int,
   targetBounds: Map<GuideTarget, Rect>,
   onNext: () -> Unit,
+  onBack: () -> Unit,
   onSkip: () -> Unit,
 ) {
+  val totalSteps = GUIDE_STEPS.size
   val safeIndex = stepIndex.coerceIn(0, GUIDE_STEPS.lastIndex)
   val step = GUIDE_STEPS[safeIndex]
+  val isFirstStep = safeIndex == 0
   val isLastStep = safeIndex == GUIDE_STEPS.lastIndex
   val targetRect = targetBounds[step.target]
 
@@ -116,8 +191,6 @@ fun FirstTimeGuideOverlay(
     label = "guide_pulse_alpha",
   )
 
-  val cardAlignment = if (step.target == GuideTarget.COINS) Alignment.Center else Alignment.Center
-
   Box(
     modifier = Modifier
       .fillMaxSize()
@@ -128,7 +201,7 @@ fun FirstTimeGuideOverlay(
       )
       .testTag("first_time_guide_overlay"),
   ) {
-    // Dimmed overlay with crisp cutout around the highlighted button / coin counter
+    // Dimmed overlay with crisp cutout around the highlighted control
     Canvas(
       modifier = Modifier
         .fillMaxSize()
@@ -158,43 +231,52 @@ fun FirstTimeGuideOverlay(
       }
     }
 
-    // Guide instruction card kept cleanly away from both top HUD and bottom action bar
+    // Compact bullet-point guide card tuned for 6.5-inch landscape screens
     PixelPanel(
       modifier = Modifier
-        .align(cardAlignment)
-        .padding(horizontal = 24.dp)
+        .align(Alignment.Center)
+        .padding(horizontal = 24.dp, vertical = 12.dp)
         .fillMaxWidth()
-        .widthIn(max = 420.dp),
+        .widthIn(max = 460.dp),
       backgroundColor = TankPanelDark.copy(alpha = 0.97f),
       borderColor = CoinGold,
       borderWidth = 2.dp,
-      contentPadding = 16.dp,
+      contentPadding = 14.dp,
     ) {
-      Column(modifier = Modifier.fillMaxWidth()) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .verticalScroll(rememberScrollState()),
+      ) {
         Row(
           modifier = Modifier.fillMaxWidth(),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f),
+          ) {
             Box(
               modifier = Modifier
-                .size(34.dp)
+                .size(32.dp)
                 .background(AbyssDeep, RoundedCornerShape(10.dp))
                 .border(1.5.dp, step.accent, RoundedCornerShape(10.dp)),
               contentAlignment = Alignment.Center,
             ) {
-              Icon(step.icon, contentDescription = null, tint = step.accent, modifier = Modifier.size(18.dp))
+              Icon(step.icon, contentDescription = null, tint = step.accent, modifier = Modifier.size(17.dp))
             }
             Spacer(Modifier.width(10.dp))
             Text(
               text = stringResource(step.titleRes),
               style = MaterialTheme.typography.titleLarge,
               color = SandCream,
+              maxLines = 1,
             )
           }
+          Spacer(Modifier.width(8.dp))
           Text(
-            text = stringResource(R.string.guide_step_counter, safeIndex + 1, GameConfig.GUIDE_STEP_COUNT),
+            text = stringResource(R.string.guide_step_counter, safeIndex + 1, totalSteps),
             style = MaterialTheme.typography.labelMedium,
             color = CoinGold,
           )
@@ -202,13 +284,33 @@ fun FirstTimeGuideOverlay(
 
         Spacer(Modifier.height(10.dp))
 
-        Text(
-          text = stringResource(step.bodyRes),
-          style = MaterialTheme.typography.bodyMedium,
-          color = SandMuted,
-        )
+        Column(
+          modifier = Modifier.fillMaxWidth(),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          step.bulletRes.forEach { bulletId ->
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.Top,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Box(
+                modifier = Modifier
+                  .padding(top = 6.dp)
+                  .size(6.dp)
+                  .background(step.accent, CircleShape),
+              )
+              Text(
+                text = stringResource(bulletId),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, lineHeight = 18.sp),
+                color = SandCream,
+                modifier = Modifier.weight(1f),
+              )
+            }
+          }
+        }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
 
         // Step progress dots
         Row(
@@ -216,11 +318,11 @@ fun FirstTimeGuideOverlay(
           horizontalArrangement = Arrangement.Center,
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          repeat(GameConfig.GUIDE_STEP_COUNT) { idx ->
+          repeat(totalSteps) { idx ->
             val active = idx == safeIndex
             Box(
               modifier = Modifier
-                .padding(horizontal = 4.dp)
+                .padding(horizontal = 3.5.dp)
                 .size(if (active) 9.dp else 6.dp)
                 .background(
                   color = if (active) CoinGold else TankBorderHighlight.copy(alpha = 0.6f),
@@ -230,7 +332,7 @@ fun FirstTimeGuideOverlay(
           }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
 
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -250,21 +352,44 @@ fun FirstTimeGuideOverlay(
             )
           }
 
-          Button(
-            onClick = onNext,
-            colors = ButtonDefaults.buttonColors(
-              containerColor = if (isLastStep) CoinGold else AquaPrimary,
-              contentColor = AquaOnPrimary,
-            ),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier
-              .height(48.dp)
-              .testTag("guide_next_button"),
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            Text(
-              text = stringResource(if (isLastStep) R.string.guide_done else R.string.guide_next),
-              style = MaterialTheme.typography.labelLarge,
-            )
+            if (!isFirstStep) {
+              OutlinedButton(
+                onClick = onBack,
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp),
+                modifier = Modifier
+                  .height(48.dp)
+                  .testTag("guide_back_button"),
+              ) {
+                Text(
+                  text = stringResource(R.string.guide_back),
+                  style = MaterialTheme.typography.labelLarge,
+                  color = SandCream,
+                )
+              }
+            }
+
+            Button(
+              onClick = onNext,
+              colors = ButtonDefaults.buttonColors(
+                containerColor = if (isLastStep) CoinGold else AquaPrimary,
+                contentColor = AquaOnPrimary,
+              ),
+              shape = RoundedCornerShape(12.dp),
+              contentPadding = PaddingValues(horizontal = 18.dp),
+              modifier = Modifier
+                .height(48.dp)
+                .testTag("guide_next_button"),
+            ) {
+              Text(
+                text = stringResource(if (isLastStep) R.string.guide_done else R.string.guide_next),
+                style = MaterialTheme.typography.labelLarge,
+              )
+            }
           }
         }
       }

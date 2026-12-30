@@ -146,12 +146,12 @@
 
     <!-- Phase 3B: Fish Tab, Market & Lucky Poop -->
     <string name="fish_tab_locked_title">Fish tab locked</string>
-    <string name="fish_tab_locked_desc">Reach Level 2 to buy extra fish (max 10 in your tank).</string>
+    <string name="fish_tab_locked_desc">Reach Level 5 to buy extra fish (max 10 in your tank).</string>
     <string name="fish_tank_full">Tank full (10/10)</string>
     <string name="buy_fish_dialog_title">Name your new %1$s</string>
     <string name="buy_fish_confirm">Adopt (%1$d)</string>
     <string name="market_locked_title">Fish Market locked</string>
-    <string name="market_locked_desc">Reach Level 5 to sell fish and other items in the Market. Oxygen and filters can be sold at any level.</string>
+    <string name="market_locked_desc">Reach Level 7 to sell fish and other items in the Market. Oxygen and filters can be sold at any level.</string>
     <string name="market_release_button">Release (+%1$d)</string>
     <string name="market_last_fish">Can\'t release last fish</string>
     <string name="market_wait_days">Needs 3 days (%1$s left)</string>
@@ -162,20 +162,47 @@
 
     <!-- Phase 4: First-Time Guide & Daily Reminder -->
     <string name="guide_skip">Skip</string>
+    <string name="guide_back">Back</string>
     <string name="guide_next">Next</string>
     <string name="guide_done">Got it!</string>
     <string name="guide_step_counter">%1$d / %2$d</string>
-    <string name="guide_feed_title">1. Feed your fish</string>
-    <string name="guide_feed_body">Feed reward every 35m (40 coins, 10 XP), Clean every 1h (50 coins, 10 XP), and Check every 1h (15 coins, 8 XP). Happiness boosts once every 3 hours each. Fullness empties in 6h and cleanliness in 8h.</string>
-    <string name="guide_check_title">2. Check in &amp; keep visiting</string>
-    <string name="guide_check_body">Check gives +3 coins per extra fish after 24h, and Happy Bonus pays once a day. Fish can get sick after 12h hungry &amp; dirty — cure them with Medicine from Shop → Food before 48h! Leaving the tank closed for 72h causes all fish to pass away.</string>
-    <string name="guide_coins_title">3. Earn coins</string>
-    <string name="guide_coins_body">Collect coins from daily login (70 coins, 30 XP), feeding, cleaning, checking, fish growth milestones, and Lucky Poops (25 coins) at 80+ happiness.</string>
-    <string name="guide_shop_title">4. Visit the Shop</string>
-    <string name="guide_shop_body">Buy decor, backdrops, food packs, Medicine (15 coins/dose), and upgrades. Extra fish unlock at Level 2 and the Market at Level 5.</string>
+
+    <string name="guide_care_title">1. Daily care</string>
+    <string name="guide_care_b1">Feed gives 40 coins and 10 XP every 35m.</string>
+    <string name="guide_care_b2">Clean gives 50 coins and 10 XP every 1h.</string>
+    <string name="guide_care_b3">Check gives 15 coins and 8 XP every 1h.</string>
+    <string name="guide_care_b4">Happiness boosts count once every 3 hours each.</string>
+
+    <string name="guide_timers_title">2. Care timers</string>
+    <string name="guide_timers_b1">Fullness drops to empty in 6 hours.</string>
+    <string name="guide_timers_b2">Cleanliness drops to empty in 8 hours.</string>
+    <string name="guide_timers_b3">Check adds 3 coins per extra fish after 24h.</string>
+
+    <string name="guide_health_title">3. Sickness &amp; neglect</string>
+    <string name="guide_health_b1">Fish get sick after 12h hungry and dirty.</string>
+    <string name="guide_health_b2">Cure them with Medicine before 48h.</string>
+    <string name="guide_health_b3">3 days away causes all fish to pass away.</string>
+    <string name="guide_health_b4">Each dead fish costs 150 coins.</string>
+
+    <string name="guide_coins_title">4. Earn coins</string>
+    <string name="guide_coins_b1">Daily login gives 70 coins and 30 XP.</string>
+    <string name="guide_coins_b2">Happy Bonus pays once a day at 80+ mood.</string>
+    <string name="guide_coins_b3">Lucky Poops give 25 coins at 80+ mood.</string>
+    <string name="guide_coins_b4">Growth milestones and games also pay coins.</string>
+
+    <string name="guide_shop_title">5. Shop &amp; gear</string>
+    <string name="guide_shop_b1">Buy food packs, Medicine (15 coins), and decor.</string>
+    <string name="guide_shop_b2">Own 1 oxygen device and 1 filter at a time.</string>
+    <string name="guide_shop_b3">Upgrade oxygen, filters, and lights to Lv.3.</string>
+    <string name="guide_shop_b4">Oxygen and filters can be sold at any level.</string>
+
+    <string name="guide_levels_title">6. Levels &amp; unlocks</string>
+    <string name="guide_levels_b1">Level 5 unlocks buying new fish (up to 10).</string>
+    <string name="guide_levels_b2">Level 7 unlocks the Market for fish and other items.</string>
+    <string name="guide_levels_b3">Premium fish need required items only when buying.</string>
 
     <string name="settings_guide_title">Guide</string>
-    <string name="settings_guide_desc">Show the quick 4-step tank walkthrough again</string>
+    <string name="settings_guide_desc">Show the quick 6-step tank walkthrough again</string>
     <string name="settings_replay_guide">Replay guide</string>
 
     <string name="settings_reminder_title">Daily reminder</string>
@@ -236,8 +263,8 @@
     <string name="market_tab_fish">Fish</string>
     <string name="market_tab_items">Items</string>
     <string name="market_items_empty">No sellable items owned yet. Food cannot be sold.</string>
-    <string name="market_items_empty_early">No oxygen or filter owned yet. Other items unlock at Level 5.</string>
-    <string name="market_items_early_note">Oxygen and filters can be sold at any level. Other items unlock at Level 5.</string>
+    <string name="market_items_empty_early">No oxygen or filter owned yet. Other items unlock at Level 7.</string>
+    <string name="market_items_early_note">Oxygen and filters can be sold at any level. Other items unlock at Level 7.</string>
     <string name="single_equip_limit_reached">Sell your current one first</string>
     <string name="go_to_market_button">Market</string>
     <string name="toast_extra_gear_refunded">Removed extra gear — refunded %1$d coins.</string>

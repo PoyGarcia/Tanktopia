@@ -79,7 +79,7 @@ object MarketEngine {
 
     return when (speciesId) {
       "discus" -> listOf(
-        FishRequirement("Level 4", state.level >= 4),
+        FishRequirement("Level 5", state.level >= 5),
         FishRequirement("Any filter at Lv.2", maxFilterLevel >= 2),
       )
       "koi" -> listOf(
