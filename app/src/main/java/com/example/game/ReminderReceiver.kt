@@ -45,6 +45,46 @@ class ReminderReceiver : BroadcastReceiver() {
               }
             }
           }
+          GameConfig.ACTION_SICK_ALERT -> {
+            val ownedMap = dao.getOwnedItems().associateBy { it.itemId }
+            val decor = dao.getPlacedDecor()
+            val ticked = CareEngine.tick(
+              state = state,
+              wallNowMs = nowMs,
+              ownedItems = ownedMap,
+              placedDecor = decor,
+              fishList = fishList,
+            )
+            if (!ticked.clockMovedBack) {
+              val updatedFish = ticked.updatedFish
+              val newlySickNotYetNotified = updatedFish.filter { it.isSick && !it.sickNotified }
+              // Persist updated sickness progress without setting sickSeenAtEpochMs (starts only when player sees it)
+              updatedFish.forEachIndexed { idx, fish ->
+                if (fish != fishList[idx]) {
+                  dao.updateFish(fish)
+                }
+              }
+              dao.upsertPlayerState(ticked.updatedState)
+              if (newlySickNotYetNotified.isNotEmpty()) {
+                val body = ReminderEngine.buildSickNotificationMessage(newlySickNotYetNotified.map { it.name })
+                val posted = ReminderScheduler.showSickNotification(appContext, body)
+                if (posted) {
+                  newlySickNotYetNotified.forEach { sickFish ->
+                    dao.updateFish(sickFish.copy(sickNotified = true))
+                  }
+                }
+              }
+              val nextSickAt = CareEngine.predictEarliestSickEpochMs(
+                state = ticked.updatedState,
+                fishList = updatedFish,
+                ownedItems = ownedMap,
+                nowMs = nowMs,
+              )
+              if (nextSickAt != null) {
+                ReminderScheduler.scheduleSickAlert(appContext, nextSickAt, nowMs)
+              }
+            }
+          }
           else -> {
             val decision = ReminderEngine.shouldSendReminder(
               state = state,

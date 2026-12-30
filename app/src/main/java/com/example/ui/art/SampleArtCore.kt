@@ -44,25 +44,26 @@ object SampleArtRegistry {
     "coral_reef",
     "sunken_ship",
     "moonlit_pond",
+    "atlantis_ruins",
   )
 
   val SAMPLE_ITEM_IDS: Set<String> = BACKDROP_IDS + setOf(
     // Sands
-    "sand_white", "sand_black", "sand_rainbow",
+    "sand_white", "sand_black", "pink_coral_sand", "golden_sand",
     // Plants
-    "plant_java_moss", "plant_amazon_sword", "plant_red_lotus",
+    "plant_java_moss", "plant_amazon_sword", "plant_red_lotus", "anubias", "blossom_moss_tree",
     // Driftwood
-    "wood_small_branch", "wood_twisted_root", "wood_bonsai",
+    "wood_small_branch", "wood_twisted_root", "wood_bonsai", "spider_wood", "hollow_log",
     // Rocks
-    "rock_river_pebbles", "rock_slate_stack", "rock_crystal_cave",
+    "rock_river_pebbles", "rock_slate_stack", "rock_crystal_cave", "dragon_stone", "amethyst_geode",
     // Oxygen
-    "air_stone", "bubble_bar", "turbo_pump",
+    "air_stone", "bubble_bar", "turbo_pump", "coral_bubbler", "clam_bubbler",
     // Filters
-    "sponge_filter", "hangon_filter", "canister_filter",
+    "sponge_filter", "hangon_filter", "canister_filter", "wet_dry_filter", "smart_filter",
     // Lights
-    "led_strip", "sunlight_lamp", "moonlight_lamp",
-    // Foods
-    "pellets", "flakes", "brine_shrimp", "bloodworms", "gourmet_mix",
+    "led_strip", "sunlight_lamp", "moonlight_lamp", "coral_glow", "aurora",
+    // Foods & Medicine
+    "pellets", "flakes", "brine_shrimp", "bloodworms", "gourmet_mix", "daphnia", "royal_feast", "medicine",
   )
 
   fun hasVectorArt(itemId: String?): Boolean = itemId != null && itemId in SAMPLE_ITEM_IDS
@@ -74,31 +75,46 @@ object SampleArtRegistry {
    * across shop thumbnails, previews, and tank placement.
    */
   fun aspectRatio(itemId: String): Float = when (itemId) {
-    "blue_lagoon", "gravel_garden", "coral_reef", "sunken_ship", "moonlit_pond" -> 16f / 9f
-    "sand_white", "sand_black", "sand_rainbow" -> 1.8f
+    "blue_lagoon", "gravel_garden", "coral_reef", "sunken_ship", "moonlit_pond", "atlantis_ruins" -> 16f / 9f
+    "sand_white", "sand_black", "pink_coral_sand", "golden_sand" -> 1.8f
     "plant_java_moss" -> 1.32f
     "plant_amazon_sword" -> 1.05f
     "plant_red_lotus" -> 1.08f
+    "anubias" -> 1.18f
+    "blossom_moss_tree" -> 1.12f
     "wood_small_branch" -> 1.48f
     "wood_twisted_root" -> 1.25f
     "wood_bonsai" -> 1.25f
+    "spider_wood" -> 1.36f
+    "hollow_log" -> 1.52f
     "rock_river_pebbles" -> 1.45f
     "rock_slate_stack" -> 1.38f
     "rock_crystal_cave" -> 1.32f
+    "dragon_stone" -> 1.22f
+    "amethyst_geode" -> 1.18f
     "air_stone" -> 1.20f
     "bubble_bar" -> 2.05f
     "turbo_pump" -> 1.12f
+    "coral_bubbler" -> 1.12f
+    "clam_bubbler" -> 1.28f
     "sponge_filter" -> 0.88f
     "hangon_filter" -> 1.0f
     "canister_filter" -> 0.88f
+    "wet_dry_filter" -> 0.90f
+    "smart_filter" -> 0.88f
     "led_strip" -> 2.35f
     "sunlight_lamp" -> 2.15f
     "moonlight_lamp" -> 2.15f
+    "coral_glow" -> 2.15f
+    "aurora" -> 2.25f
     "pellets" -> 1.20f
     "flakes" -> 1.22f
     "brine_shrimp" -> 1.28f
     "bloodworms" -> 1.22f
     "gourmet_mix" -> 1.20f
+    "daphnia" -> 1.22f
+    "royal_feast" -> 1.20f
+    "medicine" -> 0.85f
     else -> 1f
   }
 }
@@ -224,6 +240,7 @@ fun DrawScope.drawBackdropById(
     "coral_reef" -> drawCoralReefScene(left, top, width, height, timeSeconds, isNight)
     "sunken_ship" -> drawSunkenShipScene(left, top, width, height, timeSeconds, isNight)
     "moonlit_pond" -> drawMoonlitPondScene(left, top, width, height, timeSeconds, isNight)
+    "atlantis_ruins" -> drawAtlantisRuinsScene(left, top, width, height, timeSeconds, isNight)
   }
 }
 
@@ -241,42 +258,58 @@ fun DrawScope.drawSampleItemInRect(
   val box = ArtBox(left, top, width, height)
   when (itemId) {
     // Backdrops
-    "blue_lagoon", "gravel_garden", "coral_reef", "sunken_ship", "moonlit_pond" ->
+    "blue_lagoon", "gravel_garden", "coral_reef", "sunken_ship", "moonlit_pond", "atlantis_ruins" ->
       drawBackdropById(itemId, left, top, width, height, timeSeconds, isNight)
     // Sands
     "sand_white" -> drawWhiteSandCardArt(box, timeSeconds)
     "sand_black" -> drawBlackSandCardArt(box, timeSeconds)
-    "sand_rainbow" -> drawRainbowSandCardArt(box, timeSeconds)
+    "pink_coral_sand" -> drawPinkCoralSandCardArt(box, timeSeconds)
+    "golden_sand" -> drawGoldenSandCardArt(box, timeSeconds)
     // Plants
     "plant_java_moss" -> drawJavaMossArt(box, timeSeconds, isNight)
     "plant_amazon_sword" -> drawAmazonSwordArt(box, timeSeconds, isNight)
     "plant_red_lotus" -> drawRedLotusArt(box, timeSeconds, isNight)
+    "anubias" -> drawAnubiasArt(box, timeSeconds, isNight)
+    "blossom_moss_tree" -> drawBlossomMossTreeArt(box, timeSeconds, isNight)
     // Driftwood
     "wood_small_branch" -> drawSmallBranchArt(box, timeSeconds, isNight)
     "wood_twisted_root" -> drawTwistedRootArt(box, timeSeconds, isNight)
     "wood_bonsai" -> drawBonsaiArt(box, timeSeconds, isNight)
+    "spider_wood" -> drawSpiderWoodArt(box, timeSeconds, isNight)
+    "hollow_log" -> drawHollowLogArt(box, timeSeconds, isNight)
     // Rocks
     "rock_river_pebbles" -> drawRiverPebblesArt(box, timeSeconds, isNight)
     "rock_slate_stack" -> drawSlateStackArt(box, timeSeconds, isNight)
     "rock_crystal_cave" -> drawCrystalCaveArt(box, timeSeconds, isNight)
+    "dragon_stone" -> drawDragonStoneArt(box, timeSeconds, isNight)
+    "amethyst_geode" -> drawAmethystGeodeArt(box, timeSeconds, isNight)
     // Oxygen
     "air_stone" -> drawAirStoneArt(box, timeSeconds)
     "bubble_bar" -> drawBubbleBarArt(box, timeSeconds)
     "turbo_pump" -> drawTurboPumpArt(box, timeSeconds)
+    "coral_bubbler" -> drawCoralBubblerArt(box, timeSeconds)
+    "clam_bubbler" -> drawClamBubblerArt(box, timeSeconds)
     // Filters
     "sponge_filter" -> drawSpongeFilterArt(box, timeSeconds)
     "hangon_filter" -> drawHangOnFilterArt(box, timeSeconds)
     "canister_filter" -> drawCanisterFilterArt(box, timeSeconds)
+    "wet_dry_filter" -> drawWetDryFilterArt(box, timeSeconds)
+    "smart_filter" -> drawSmartFilterArt(box, timeSeconds)
     // Lights
     "led_strip" -> drawLedStripArt(box, timeSeconds, lightOn)
     "sunlight_lamp" -> drawSunlightLampArt(box, timeSeconds, lightOn)
     "moonlight_lamp" -> drawMoonlightLampArt(box, timeSeconds, lightOn)
+    "coral_glow" -> drawCoralGlowArt(box, timeSeconds, lightOn)
+    "aurora" -> drawAuroraLightArt(box, timeSeconds, lightOn)
     // Foods
     "pellets" -> drawPelletsArt(box, timeSeconds)
     "flakes" -> drawFlakesArt(box, timeSeconds)
     "brine_shrimp" -> drawBrineShrimpArt(box, timeSeconds)
     "bloodworms" -> drawBloodwormsArt(box, timeSeconds)
     "gourmet_mix" -> drawGourmetMixArt(box, timeSeconds)
+    "daphnia" -> drawDaphniaArt(box, timeSeconds)
+    "royal_feast" -> drawRoyalFeastArt(box, timeSeconds)
+    "medicine" -> drawMedicineArt(box, timeSeconds)
   }
 }
 

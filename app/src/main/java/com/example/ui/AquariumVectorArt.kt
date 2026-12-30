@@ -853,14 +853,36 @@ fun GlassyStandRail(
         strokeWidth = 1.2.dp.toPx(),
       )
 
-      // Soft rounded inner-left wood bevel highlight + dark outer trim
+      // Soft rounded inner-left wood bevel highlight + dark outer trim matching exact circular clip radius
+      val halfStroke = 1.5.dp.toPx()
+      val innerR = (cornerR - halfStroke).coerceAtLeast(1f)
       val edgePath = Path().apply {
-        moveTo(w, 1.5.dp.toPx())
-        lineTo(cornerR, 1.5.dp.toPx())
-        quadraticTo(1.5.dp.toPx(), 1.5.dp.toPx(), 1.5.dp.toPx(), cornerR)
-        lineTo(1.5.dp.toPx(), h - cornerR)
-        quadraticTo(1.5.dp.toPx(), h - 1.5.dp.toPx(), cornerR, h - 1.5.dp.toPx())
-        lineTo(w, h - 1.5.dp.toPx())
+        moveTo(w, halfStroke)
+        lineTo(cornerR, halfStroke)
+        arcTo(
+          rect = androidx.compose.ui.geometry.Rect(
+            left = halfStroke,
+            top = halfStroke,
+            right = halfStroke + innerR * 2f,
+            bottom = halfStroke + innerR * 2f,
+          ),
+          startAngleDegrees = -90f,
+          sweepAngleDegrees = -90f,
+          forceMoveTo = false,
+        )
+        lineTo(halfStroke, h - cornerR)
+        arcTo(
+          rect = androidx.compose.ui.geometry.Rect(
+            left = halfStroke,
+            top = h - halfStroke - innerR * 2f,
+            right = halfStroke + innerR * 2f,
+            bottom = h - halfStroke,
+          ),
+          startAngleDegrees = 180f,
+          sweepAngleDegrees = -90f,
+          forceMoveTo = false,
+        )
+        lineTo(w, h - halfStroke)
       }
       drawPath(
         path = edgePath,
@@ -1073,6 +1095,41 @@ fun WhiteFoodIcon(tint: Color = Color.White, modifier: Modifier = Modifier) {
 }
 
 @Composable
+fun WhiteMedicineIcon(tint: Color = Color.White, modifier: Modifier = Modifier) {
+  Canvas(modifier = modifier) {
+    val w = size.width
+    val h = size.height
+    val stroke = Stroke(width = w * 0.085f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    drawRoundRect(
+      color = tint,
+      topLeft = Offset(w * 0.34f, h * 0.12f),
+      size = Size(w * 0.32f, h * 0.18f),
+      cornerRadius = CornerRadius(w * 0.08f, w * 0.08f),
+    )
+    drawRoundRect(
+      color = tint,
+      topLeft = Offset(w * 0.20f, h * 0.30f),
+      size = Size(w * 0.60f, h * 0.58f),
+      cornerRadius = CornerRadius(w * 0.16f, w * 0.16f),
+      style = stroke,
+    )
+    // Medical cross inside bottle
+    drawRoundRect(
+      color = tint,
+      topLeft = Offset(w * 0.43f, h * 0.42f),
+      size = Size(w * 0.14f, h * 0.34f),
+      cornerRadius = CornerRadius(w * 0.04f, w * 0.04f),
+    )
+    drawRoundRect(
+      color = tint,
+      topLeft = Offset(w * 0.33f, h * 0.52f),
+      size = Size(w * 0.34f, h * 0.14f),
+      cornerRadius = CornerRadius(w * 0.04f, w * 0.04f),
+    )
+  }
+}
+
+@Composable
 fun WhiteSpongeIcon(tint: Color = Color.White, modifier: Modifier = Modifier) {
   Canvas(modifier = modifier) {
     val w = size.width
@@ -1203,6 +1260,175 @@ fun WhiteSettingsIcon(tint: Color = Color.White, modifier: Modifier = Modifier) 
     path.close()
     drawPath(path, tint)
     drawCircle(if (tint == Color.White) Color(0x66062834) else CreamBubbleMid, radius = w * 0.145f, center = c)
+  }
+}
+
+@Composable
+fun WhiteCameraIcon(tint: Color = CreamIconInk, modifier: Modifier = Modifier) {
+  Canvas(modifier = modifier) {
+    val w = size.width
+    val h = size.height
+    // Camera top hump
+    drawRoundRect(
+      color = tint,
+      topLeft = Offset(w * 0.30f, h * 0.18f),
+      size = Size(w * 0.28f, h * 0.18f),
+      cornerRadius = CornerRadius(w * 0.06f, w * 0.06f),
+    )
+    // Camera body
+    drawRoundRect(
+      color = tint,
+      topLeft = Offset(w * 0.10f, h * 0.28f),
+      size = Size(w * 0.80f, h * 0.52f),
+      cornerRadius = CornerRadius(w * 0.12f, w * 0.12f),
+    )
+    // Lens cutout
+    val lensBg = if (tint == Color.White) Color(0xFFDF6C58) else CreamBubbleMid
+    drawCircle(color = lensBg, radius = w * 0.19f, center = Offset(w * 0.50f, h * 0.55f))
+    drawCircle(color = tint, radius = w * 0.105f, center = Offset(w * 0.50f, h * 0.55f))
+    // Tiny glint / flash dot
+    drawCircle(color = Color.White.copy(alpha = 0.9f), radius = w * 0.045f, center = Offset(w * 0.46f, h * 0.51f))
+    drawCircle(color = lensBg, radius = w * 0.055f, center = Offset(w * 0.77f, h * 0.40f))
+  }
+}
+
+@Composable
+fun WhiteGamesIcon(tint: Color = CreamIconInk, modifier: Modifier = Modifier) {
+  Canvas(modifier = modifier) {
+    val w = size.width
+    val h = size.height
+    // Gamepad silhouette
+    drawRoundRect(
+      color = tint,
+      topLeft = Offset(w * 0.09f, h * 0.28f),
+      size = Size(w * 0.82f, h * 0.46f),
+      cornerRadius = CornerRadius(w * 0.22f, w * 0.22f),
+    )
+    // D-pad cutout on left
+    val cut = if (tint == Color.White) Color(0xFFDF6C58) else CreamBubbleMid
+    drawRoundRect(
+      color = cut,
+      topLeft = Offset(w * 0.22f, h * 0.46f),
+      size = Size(w * 0.22f, h * 0.095f),
+      cornerRadius = CornerRadius(w * 0.03f, w * 0.03f),
+    )
+    drawRoundRect(
+      color = cut,
+      topLeft = Offset(w * 0.285f, h * 0.395f),
+      size = Size(w * 0.09f, h * 0.225f),
+      cornerRadius = CornerRadius(w * 0.03f, w * 0.03f),
+    )
+    // Two action buttons on right
+    drawCircle(color = cut, radius = w * 0.058f, center = Offset(w * 0.65f, h * 0.56f))
+    drawCircle(color = cut, radius = w * 0.058f, center = Offset(w * 0.75f, h * 0.45f))
+  }
+}
+
+@Composable
+fun RoundCreamTankButton(
+  label: String,
+  onClick: () -> Unit,
+  contentDescriptionText: String,
+  testTag: String,
+  modifier: Modifier = Modifier,
+  showCoralHighlight: Boolean = false,
+  badgeDot: Boolean = false,
+  icon: @Composable () -> Unit,
+) {
+  val interaction = remember { MutableInteractionSource() }
+  Column(
+    modifier = modifier
+      .semantics { contentDescription = contentDescriptionText }
+      .testTag(testTag)
+      .clip(RoundedCornerShape(16.dp))
+      .clickable(
+        interactionSource = interaction,
+        indication = ripple(bounded = false, radius = 28.dp, color = CoralLight),
+        role = Role.Button,
+        onClick = onClick,
+      )
+      .padding(horizontal = 2.dp, vertical = 2.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
+    Box(
+      modifier = Modifier.size(48.dp),
+      contentAlignment = Alignment.Center,
+    ) {
+      Canvas(modifier = Modifier.size(44.dp)) {
+        val c = Offset(size.width / 2f, size.height / 2f)
+        val r = size.minDimension * 0.47f
+        if (showCoralHighlight) {
+          drawCircle(
+            brush = Brush.radialGradient(
+              listOf(CoralLight, CoralMain, CoralShadow),
+              center = c + Offset(-r * 0.25f, -r * 0.28f),
+              radius = r * 1.48f,
+            ),
+            radius = r,
+            center = c,
+          )
+        } else {
+          drawCircle(
+            brush = Brush.radialGradient(
+              listOf(CreamBubbleTop, CreamBubbleMid, CreamBubbleBottom),
+              center = c + Offset(-r * 0.28f, -r * 0.30f),
+              radius = r * 1.48f,
+            ),
+            radius = r,
+            center = c,
+          )
+        }
+        drawArc(
+          color = Color.White.copy(alpha = if (showCoralHighlight) 0.72f else 0.90f),
+          startAngle = 204f,
+          sweepAngle = 64f,
+          useCenter = false,
+          topLeft = Offset(c.x - r * 0.73f, c.y - r * 0.73f),
+          size = Size(r * 1.46f, r * 1.46f),
+          style = Stroke(width = 2.3.dp.toPx(), cap = StrokeCap.Round),
+        )
+        drawCircle(
+          color = Color.White.copy(alpha = 0.88f),
+          radius = r * 0.095f,
+          center = Offset(c.x + r * 0.39f, c.y - r * 0.35f),
+        )
+        drawCircle(
+          color = if (showCoralHighlight) CoralLight else CreamBubbleRim,
+          radius = r,
+          center = c,
+          style = Stroke(width = if (showCoralHighlight) 2.0.dp.toPx() else 1.7.dp.toPx()),
+        )
+      }
+      Box(modifier = Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+        icon()
+      }
+      if (badgeDot) {
+        Box(
+          modifier = Modifier
+            .align(Alignment.TopEnd)
+            .padding(end = 3.dp, top = 3.dp)
+            .size(10.dp)
+            .background(SunnyYellow, CircleShape)
+            .border(1.2.dp, ShellOutline, CircleShape),
+        )
+      }
+    }
+    Box(
+      modifier = Modifier
+        .background(CreamLabelBg, RoundedCornerShape(8.dp))
+        .border(1.dp, CreamBubbleRim.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+        .padding(horizontal = 5.dp, vertical = 1.dp),
+    ) {
+      Text(
+        text = label,
+        fontFamily = FredokaFont,
+        fontWeight = FontWeight.Bold,
+        fontSize = 9.5.sp,
+        lineHeight = 11.sp,
+        color = CreamIconInk,
+        maxLines = 1,
+      )
+    }
   }
 }
 

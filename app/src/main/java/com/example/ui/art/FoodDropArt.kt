@@ -28,21 +28,38 @@ fun DrawScope.drawFallingFoodParticle(
   timeSeconds: Float,
   seed: Int,
 ) {
-  val effectiveKind = if (foodId == "gourmet_mix") {
-    when (seed % 4) {
+  val effectiveKind = when (foodId) {
+    "gourmet_mix" -> when (seed % 4) {
       0 -> "pellets"
       1 -> "flakes"
       2 -> "brine_shrimp"
       else -> "bloodworms"
     }
-  } else {
-    foodId
+    "royal_feast" -> when (seed % 5) {
+      0 -> "royal_gold"
+      1 -> "flakes"
+      2 -> "brine_shrimp"
+      3 -> "bloodworms"
+      else -> "daphnia"
+    }
+    else -> foodId
   }
 
   when (effectiveKind) {
     "flakes" -> drawFallingFlake(center, unit, alpha, timeSeconds, seed)
     "brine_shrimp" -> drawFallingBrineShrimp(center, unit, alpha, timeSeconds, seed)
     "bloodworms" -> drawFallingBloodworm(center, unit, alpha, timeSeconds, seed)
+    "daphnia" -> drawFallingDaphnia(center, unit, alpha, timeSeconds, seed)
+    "medicine" -> drawFallingMedicineDrop(center, unit, alpha, timeSeconds, seed)
+    "royal_gold" -> {
+      drawFallingPellet(
+        center = center,
+        radius = (4.2f * unit).coerceAtLeast(3.0f),
+        alpha = alpha,
+        isGoldGourmet = true,
+      )
+      drawStarSparkle(center - Offset(3.5f * unit, 3.5f * unit), (2.8f * unit).coerceAtLeast(2.0f), Color(0xFFFFF8C4), alpha = alpha * 0.9f)
+    }
     else -> drawFallingPellet(
       center = center,
       radius = (3.8f * unit).coerceAtLeast(2.8f),
@@ -50,6 +67,81 @@ fun DrawScope.drawFallingFoodParticle(
       isGoldGourmet = foodId == "gourmet_mix",
     )
   }
+}
+
+private fun DrawScope.drawFallingMedicineDrop(
+  center: Offset,
+  unit: Float,
+  alpha: Float,
+  timeSeconds: Float,
+  seed: Int,
+) {
+  val r = (5.4f * unit).coerceAtLeast(3.8f)
+  val sway = sin(timeSeconds * 6f + seed * 1.1f) * (1.6f * unit)
+  val pos = center + Offset(sway, 0f)
+  // Soft mint healing glow
+  drawCircle(
+    color = Color(0xFF9EFFEB).copy(alpha = alpha * 0.38f),
+    radius = r * 1.65f,
+    center = pos,
+  )
+  // Glossy teardrop droplet
+  val drop = Path().apply {
+    moveTo(pos.x, pos.y - r * 1.25f)
+    cubicTo(pos.x + r * 1.0f, pos.y - r * 0.1f, pos.x + r * 1.05f, pos.y + r * 0.95f, pos.x, pos.y + r * 0.95f)
+    cubicTo(pos.x - r * 1.05f, pos.y + r * 0.95f, pos.x - r * 1.0f, pos.y - r * 0.1f, pos.x, pos.y - r * 1.25f)
+    close()
+  }
+  drawPath(
+    drop,
+    brush = Brush.verticalGradient(
+      colors = listOf(Color(0xFFD1FFF4).copy(alpha = alpha), Color(0xFF2EC4B6).copy(alpha = alpha)),
+      startY = pos.y - r,
+      endY = pos.y + r,
+    ),
+  )
+  drawPath(
+    drop,
+    color = Color(0xFF135C54).copy(alpha = alpha),
+    style = Stroke(width = (1.1f * unit).coerceAtLeast(0.8f), cap = StrokeCap.Round, join = StrokeJoin.Round),
+  )
+  drawCircle(color = Color.White.copy(alpha = alpha * 0.9f), radius = r * 0.25f, center = pos + Offset(-r * 0.25f, r * 0.1f))
+}
+
+private fun DrawScope.drawFallingDaphnia(
+  center: Offset,
+  unit: Float,
+  alpha: Float,
+  timeSeconds: Float,
+  seed: Int,
+) {
+  val r = (4.2f * unit).coerceAtLeast(3.0f)
+  val hop = sin(timeSeconds * 10f + seed * 1.5f) * (2.2f * unit)
+  val pos = center + Offset(0f, hop)
+  // Tiny delicate antennae
+  drawLine(
+    color = Color(0xFF7D4316).copy(alpha = alpha),
+    start = pos + Offset(r * 0.4f, -r * 0.5f),
+    end = pos + Offset(r * 1.1f, -r * 1.15f),
+    strokeWidth = (1.0f * unit).coerceAtLeast(0.8f),
+    cap = StrokeCap.Round,
+  )
+  drawCircle(
+    brush = Brush.radialGradient(
+      colors = listOf(Color(0xFFFFF0C7).copy(alpha = alpha), Color(0xFFFF9E54).copy(alpha = alpha)),
+      center = pos - Offset(r * 0.25f, r * 0.25f),
+      radius = r * 1.3f,
+    ),
+    radius = r,
+    center = pos,
+  )
+  drawCircle(
+    color = Color(0xFF6E3512).copy(alpha = alpha),
+    radius = r,
+    center = pos,
+    style = Stroke(width = (0.95f * unit).coerceAtLeast(0.7f)),
+  )
+  drawCircle(color = Color(0xFF2B1307).copy(alpha = alpha), radius = (0.9f * unit).coerceAtLeast(0.7f), center = pos + Offset(r * 0.35f, -r * 0.2f))
 }
 
 private fun DrawScope.drawFallingPellet(

@@ -94,10 +94,30 @@ object ReminderScheduler {
     alarmManager.cancel(warningPendingIntent(context, GameConfig.ACTION_WARN_48H, GameConfig.REMINDER_WARN_48H_ALARM_REQUEST_CODE))
   }
 
+  fun scheduleSickAlert(
+    context: Context,
+    triggerAtMs: Long,
+    nowMs: Long = System.currentTimeMillis(),
+  ) {
+    ensureChannel(context)
+    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+    val pi = warningPendingIntent(context, GameConfig.ACTION_SICK_ALERT, GameConfig.REMINDER_SICK_ALARM_REQUEST_CODE)
+    alarmManager.cancel(pi)
+    if (triggerAtMs > nowMs) {
+      alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)
+    }
+  }
+
+  fun cancelSickAlert(context: Context) {
+    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+    alarmManager.cancel(warningPendingIntent(context, GameConfig.ACTION_SICK_ALERT, GameConfig.REMINDER_SICK_ALARM_REQUEST_CODE))
+  }
+
   fun cancel(context: Context) {
     val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
     alarmManager.cancel(alarmPendingIntent(context))
     cancelNeglectWarnings(context)
+    cancelSickAlert(context)
   }
 
   fun cancelAllNotifications(context: Context) {
@@ -132,6 +152,39 @@ object ReminderScheduler {
 
     NotificationManagerCompat.from(context).notify(
       GameConfig.REMINDER_NOTIFICATION_ID,
+      notification,
+    )
+    return true
+  }
+
+  @SuppressLint("MissingPermission")
+  fun showSickNotification(
+    context: Context,
+    body: String,
+  ): Boolean {
+    if (!hasNotificationPermission(context)) return false
+    ensureChannel(context)
+    val tapIntent = Intent(context, MainActivity::class.java).apply {
+      flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+    }
+    val contentIntent = PendingIntent.getActivity(
+      context,
+      GameConfig.SICK_NOTIFICATION_ID,
+      tapIntent,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+    val notification = NotificationCompat.Builder(context, GameConfig.REMINDER_CHANNEL_ID)
+      .setSmallIcon(R.drawable.ic_stat_fish)
+      .setContentTitle(context.getString(R.string.sick_notification_title))
+      .setContentText(body)
+      .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+      .setContentIntent(contentIntent)
+      .setAutoCancel(true)
+      .setPriority(NotificationCompat.PRIORITY_HIGH)
+      .build()
+
+    NotificationManagerCompat.from(context).notify(
+      GameConfig.SICK_NOTIFICATION_ID,
       notification,
     )
     return true

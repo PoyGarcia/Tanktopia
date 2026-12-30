@@ -8,6 +8,7 @@ import com.example.game.data.FishEntity
 import com.example.game.data.GameRepository
 import com.example.game.data.KeepFishingDatabase
 import com.example.game.data.OwnedItemEntity
+import com.example.game.data.PlacedDecorEntity
 import com.example.game.data.PlayerStateEntity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -21,6 +22,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import kotlin.random.Random
+
+data class FactBottleState(
+  val id: Long,
+  val fromLeft: Boolean,
+  val yVirtual: Float,
+)
 
 sealed interface TankEffectEvent {
   data class Pellets(val id: Long, val foodId: String = GameConfig.FOOD_PELLETS_ID) : TankEffectEvent
@@ -46,17 +53,25 @@ data class GrowthPopupEvent(
   val coinsEarned: Int,
 )
 
+data class SickDeathSummary(
+  val diedFishNames: List<String>,
+  val coinsLost: Int,
+)
+
 data class GameUiState(
   val isLoaded: Boolean = false,
   val playerState: PlayerStateEntity = PlayerStateEntity(),
   val fishList: List<FishEntity> = emptyList(),
   val ownedItems: Map<String, OwnedItemEntity> = emptyMap(),
+  val placedDecor: List<PlacedDecorEntity> = emptyList(),
   val luckyPoops: List<LuckyPoopItem> = emptyList(),
   val luckyPoopCountToday: Int = 0,
   val maxHappiness: Double = GameConfig.BASE_MAX_HAPPINESS,
   val fishMoods: Map<Long, Double> = emptyMap(),
   val averageMood: Double = GameConfig.INITIAL_HAPPINESS,
   val isSick: Boolean = false,
+  val sickFishCount: Int = 0,
+  val medicineSelected: Boolean = false,
   val hasOwnedLight: Boolean = false,
   val lightEffectivelyOn: Boolean = false,
   val selectedFoodPortions: Int = -1,
@@ -68,17 +83,28 @@ data class GameUiState(
   val checkCooldownMs: Long = 0L,
   val pendingLevelUp: ProgressionEngine.LevelUpInfo? = null,
   val pendingGrowths: List<GrowthPopupEvent> = emptyList(),
+  val pendingSickDeathSummary: SickDeathSummary? = null,
   val isChoosingReplacementFish: Boolean = false,
   val selectedFishForDialog: FishEntity? = null,
   val isSettingsOpen: Boolean = false,
   val isShopOpen: Boolean = false,
   val activeShopTab: GameConfig.ShopTab = GameConfig.ShopTab.FISH,
+  val shopFishMarketMode: Boolean = false,
+  val shopMarketItemsTab: Boolean = false,
   val previewItemId: String? = null,
   val isGuideVisible: Boolean = false,
   val guideStep: Int = 0,
   val shouldRequestNotificationPermission: Boolean = false,
   val statusMessage: String? = null,
   val statusMessageId: Long = 0L,
+  val isPhotoMode: Boolean = false,
+  val isGamesOpen: Boolean = false,
+  val miniGameCoinsToday: Int = 0,
+  val miniGameCoinsRemaining: Int = GameConfig.MINIGAME_DAILY_COIN_LIMIT,
+  val unlockedFactIds: Set<String> = emptySet(),
+  val activeFactBottle: FactBottleState? = null,
+  val activeFactPopup: FishFacts.Entry? = null,
+  val activeFactWasNew: Boolean = false,
 )
 
 class GameViewModel(application: Application) : AndroidViewModel(application) {
@@ -100,10 +126,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
   private var effectSeq = 1L
   private var rewardSeq = 1L
   private var poopSeq = 1L
+  private var bottleSeq = 1L
   private var isAppForeground = true
   private val audioManager = TankAudioManager()
   private val waterTapTimestamps = ArrayDeque<Long>()
   private val xpBarTapTimestamps = ArrayDeque<Long>()
+  private val fishPicTapTimestamps = ArrayDeque<Long>()
+  private val aboutTapTimestamps = ArrayDeque<Long>()
 
   override fun onCleared() {
     audioManager.release()
@@ -115,6 +144,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
       val initialState = repository.getPlayerState()
       val initialFish = repository.getFishList()
       val initialOwned = repository.getOwnedItems().associateBy { it.itemId }
+      val initialDecor = repository.getPlacedDecor()
       if (initialState == null || !initialState.onboardingComplete) {
         _uiState.update {
           it.copy(
@@ -122,11 +152,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             playerState = initialState ?: PlayerStateEntity(),
             fishList = initialFish,
             ownedItems = initialOwned,
+            placedDecor = initialDecor,
             effectiveNowMs = System.currentTimeMillis(),
           )
         }
       } else {
-        applyAndPublishTick(initialState, initialFish, initialOwned, checkDailyLogin = true, recordOpened = true)
+        applyAndPublishTick(initialState, initialFish, initialOwned, initialDecor, checkDailyLogin = true, recordOpened = true)
         if (!initialState.guideCompleted) {
           _uiState.update { it.copy(isGuideVisible = true, guideStep = 0) }
         }
@@ -135,7 +166,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
       }
       startCareTicker()
+      startMidnightWatcher()
       startLuckyPoopTicker()
+      startFactBottleTicker()
     }
   }
 
@@ -169,7 +202,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             lastSecretClaimEpochMs = now,
           )
           repository.savePlayerState(updated)
-          publishState(updated, fresh.fishList, fresh.ownedItems, now, fresh.clockMovedBack)
+          publishState(updated, fresh.fishList, fresh.ownedItems, fresh.placedDecor, now, fresh.clockMovedBack)
           _tankEffects.tryEmit(TankEffectEvent.CleanSparkles(effectSeq++))
           audioManager.playSfx(TankAudioManager.Sfx.LEVEL_UP)
           emitFloatingReward(coins = GameConfig.SECRET_REWARD_COINS, xp = 0, label = getApplication<Application>().getString(R.string.toast_secret_found))
@@ -211,6 +244,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
           state = reward.updatedState,
           fishList = fresh.fishList,
           ownedItems = fresh.ownedItems,
+          placedDecor = fresh.placedDecor,
           wallNow = now,
           clockMovedBack = fresh.clockMovedBack,
           pendingLevelUp = mergeLevelUps(fresh.pendingLevelUp, reward.levelUp),
@@ -219,6 +253,91 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _tankEffects.tryEmit(TankEffectEvent.CleanSparkles(effectSeq++))
         audioManager.playSfx(TankAudioManager.Sfx.LEVEL_UP)
         emitFloatingReward(coins = 0, xp = GameConfig.XP_SECRET_REWARD_XP, label = message)
+        showMessage(message)
+      }
+    }
+  }
+
+  fun onFishPictureTapped() {
+    val current = _uiState.value
+    if (!current.isLoaded || !current.playerState.onboardingComplete || current.playerState.allFishDead) return
+
+    val now = System.currentTimeMillis()
+    val cutoff = now - GameConfig.SECRET_TAP_WINDOW_MS
+    while (fishPicTapTimestamps.isNotEmpty() && fishPicTapTimestamps.first() < cutoff) {
+      fishPicTapTimestamps.removeFirst()
+    }
+    fishPicTapTimestamps.addLast(now)
+    if (fishPicTapTimestamps.size >= GameConfig.SECRET_TAP_COUNT) {
+      fishPicTapTimestamps.clear()
+      val lastClaim = current.playerState.lastFishPicSecretClaimEpochMs
+      if (lastClaim > 0L && (now - lastClaim) < GameConfig.SECRET_COOLDOWN_MS) return
+
+      viewModelScope.launch {
+        val fresh = _uiState.value
+        if (!fresh.playerState.onboardingComplete || fresh.playerState.allFishDead) return@launch
+        val freshLastClaim = fresh.playerState.lastFishPicSecretClaimEpochMs
+        if (freshLastClaim > 0L && (now - freshLastClaim) < GameConfig.SECRET_COOLDOWN_MS) return@launch
+
+        val updated = fresh.playerState.copy(
+          coins = fresh.playerState.coins + GameConfig.FISH_PIC_SECRET_REWARD_COINS,
+          lastFishPicSecretClaimEpochMs = now,
+        )
+        repository.savePlayerState(updated)
+        publishState(updated, fresh.fishList, fresh.ownedItems, fresh.placedDecor, now, fresh.clockMovedBack)
+        val message = "${getApplication<Application>().getString(R.string.toast_secret_found)} +${GameConfig.FISH_PIC_SECRET_REWARD_COINS} coins"
+        _tankEffects.tryEmit(TankEffectEvent.CleanSparkles(effectSeq++))
+        audioManager.playSfx(TankAudioManager.Sfx.LEVEL_UP)
+        emitFloatingReward(coins = GameConfig.FISH_PIC_SECRET_REWARD_COINS, xp = 0, label = getApplication<Application>().getString(R.string.toast_secret_found))
+        showMessage(message)
+      }
+    }
+  }
+
+  fun onAboutPanelTapped() {
+    val current = _uiState.value
+    if (!current.isLoaded || !current.playerState.onboardingComplete) return
+
+    val now = System.currentTimeMillis()
+    val cutoff = now - GameConfig.SECRET_TAP_WINDOW_MS
+    while (aboutTapTimestamps.isNotEmpty() && aboutTapTimestamps.first() < cutoff) {
+      aboutTapTimestamps.removeFirst()
+    }
+    aboutTapTimestamps.addLast(now)
+    if (aboutTapTimestamps.size >= GameConfig.SECRET_TAP_COUNT) {
+      aboutTapTimestamps.clear()
+      val lastClaim = current.playerState.lastAboutSecretClaimEpochMs
+      if (lastClaim > 0L && (now - lastClaim) < GameConfig.SECRET_COOLDOWN_MS) return
+
+      viewModelScope.launch {
+        val fresh = _uiState.value
+        if (!fresh.playerState.onboardingComplete) return@launch
+        val freshLastClaim = fresh.playerState.lastAboutSecretClaimEpochMs
+        if (freshLastClaim > 0L && (now - freshLastClaim) < GameConfig.SECRET_COOLDOWN_MS) return@launch
+
+        val marked = fresh.playerState.copy(lastAboutSecretClaimEpochMs = now)
+        val reward = ProgressionEngine.grantReward(
+          state = marked,
+          coins = GameConfig.ABOUT_SECRET_REWARD_COINS,
+          xp = GameConfig.ABOUT_SECRET_REWARD_XP,
+        )
+        repository.savePlayerState(reward.updatedState)
+        publishState(
+          state = reward.updatedState,
+          fishList = fresh.fishList,
+          ownedItems = fresh.ownedItems,
+          placedDecor = fresh.placedDecor,
+          wallNow = now,
+          clockMovedBack = fresh.clockMovedBack,
+          pendingLevelUp = mergeLevelUps(fresh.pendingLevelUp, reward.levelUp),
+        )
+        val message = "${getApplication<Application>().getString(R.string.toast_secret_found)} +${GameConfig.ABOUT_SECRET_REWARD_COINS} coins, +${GameConfig.ABOUT_SECRET_REWARD_XP} XP"
+        audioManager.playSfx(TankAudioManager.Sfx.LEVEL_UP)
+        emitFloatingReward(
+          coins = GameConfig.ABOUT_SECRET_REWARD_COINS,
+          xp = GameConfig.ABOUT_SECRET_REWARD_XP,
+          label = getApplication<Application>().getString(R.string.toast_secret_found),
+        )
         showMessage(message)
       }
     }
@@ -234,6 +353,52 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
+  /** Fires immediately right after local midnight while the app is open so Daily Login & mini-game caps reset right away. */
+  private fun startMidnightWatcher() {
+    viewModelScope.launch {
+      while (true) {
+        val now = System.currentTimeMillis()
+        val waitMs = CareEngine.msUntilNextLocalMidnight(now) + 250L
+        delay(waitMs)
+        if (isAppForeground) {
+          refreshCare()
+        }
+      }
+    }
+  }
+
+  /** Foreground-only ticker — spawns a floating fact bottle about every 5 minutes while the tank is open. */
+  private fun startFactBottleTicker() {
+    viewModelScope.launch {
+      var elapsedActiveMs = 0L
+      val tickMs = 5_000L
+      while (true) {
+        delay(tickMs)
+        if (!isAppForeground) continue
+        val current = _uiState.value
+        if (!current.isLoaded || !current.playerState.onboardingComplete || current.playerState.allFishDead) continue
+        if (current.isShopOpen || current.isSettingsOpen || current.isGamesOpen || current.isPhotoMode || current.previewItemId != null) continue
+        if (current.activeFactBottle != null || current.activeFactPopup != null) continue
+
+        elapsedActiveMs += tickMs
+        if (elapsedActiveMs >= GameConfig.FACT_BOTTLE_INTERVAL_MS) {
+          elapsedActiveMs = 0L
+          val fromLeft = Random.nextBoolean()
+          val yV = 128f + Random.nextFloat() * 88f
+          _uiState.update {
+            it.copy(
+              activeFactBottle = FactBottleState(
+                id = bottleSeq++,
+                fromLeft = fromLeft,
+                yVirtual = yV,
+              ),
+            )
+          }
+        }
+      }
+    }
+  }
+
   /** Foreground-only ticker — never spawns lucky poops while the app is closed. */
   private fun startLuckyPoopTicker() {
     viewModelScope.launch {
@@ -242,7 +407,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (!isAppForeground) continue
         val current = _uiState.value
         if (!current.isLoaded || !current.playerState.onboardingComplete || current.playerState.allFishDead) continue
-        if (current.isShopOpen || current.isSettingsOpen || current.previewItemId != null) continue
+        if (current.isShopOpen || current.isSettingsOpen || current.isGamesOpen || current.isPhotoMode || current.previewItemId != null) continue
 
         val activeNatural = current.luckyPoops.count { !it.isDebugSpawned }
         val allowed = LuckyPoopEngine.canSpawnNaturallyForFish(
@@ -252,13 +417,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
           effectiveNowMs = current.effectiveNowMs,
           activeNaturalPoopCount = activeNatural,
           clockMovedBack = current.clockMovedBack,
+          placedDecor = current.placedDecor,
         )
         if (allowed && current.luckyPoops.size < 2 && Random.nextDouble() < GameConfig.LUCKY_POOP_SPAWN_CHANCE) {
-          val happyFish = LuckyPoopEngine.eligibleHappyFish(current.playerState, current.ownedItems, current.fishList)
+          val happyFish = LuckyPoopEngine.eligibleHappyFish(current.playerState, current.ownedItems, current.fishList, current.placedDecor)
           val chosen = happyFish.randomOrNull()
           spawnPoopInternal(
             state = current.playerState,
             ownedItems = current.ownedItems,
+            placedDecor = current.placedDecor,
             sourceFish = chosen,
           )
         }
@@ -269,9 +436,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
   private fun spawnPoopInternal(
     state: PlayerStateEntity,
     ownedItems: Map<String, OwnedItemEntity>,
+    placedDecor: List<PlacedDecorEntity> = emptyList(),
     sourceFish: FishEntity? = null,
   ) {
-    val coins = LuckyPoopEngine.rollCoins(state, ownedItems)
+    val coins = LuckyPoopEngine.rollCoins(state, ownedItems, placedDecor = placedDecor)
     val x = sourceFish?.posX?.coerceIn(68f, GameConfig.BASE_WIDTH - 68f)
       ?: (68f + Random.nextFloat() * (GameConfig.BASE_WIDTH - 136f))
     val y = GameConfig.TANK_FLOOR_Y - 10f
@@ -289,7 +457,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     viewModelScope.launch {
       val current = _uiState.value
       if (!current.isLoaded || !current.playerState.onboardingComplete) return@launch
-      applyAndPublishTick(current.playerState, current.fishList, current.ownedItems, checkDailyLogin = true, recordOpened = true)
+      applyAndPublishTick(current.playerState, current.fishList, current.ownedItems, current.placedDecor, checkDailyLogin = true, recordOpened = true)
     }
   }
 
@@ -297,29 +465,140 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     state: PlayerStateEntity,
     fishList: List<FishEntity>,
     ownedItems: Map<String, OwnedItemEntity>,
+    placedDecor: List<PlacedDecorEntity> = _uiState.value.placedDecor,
     persist: Boolean = true,
     checkDailyLogin: Boolean = false,
     recordOpened: Boolean = false,
   ) {
     val wallNow = System.currentTimeMillis()
-    val result = CareEngine.tick(state, wallNow, ownedItems = ownedItems)
+    var effectiveOwned = ownedItems
+    var baseState = state
+
+    // One-time v1.1 Phase 2 migration: remove Rainbow Gravel & refund 400 coins once
+    if (!baseState.rainbowGravelRefunded) {
+      val hadRainbow = effectiveOwned.containsKey(GameConfig.RAINBOW_GRAVEL_ID)
+      if (hadRainbow) {
+        repository.deleteOwnedItem(GameConfig.RAINBOW_GRAVEL_ID)
+        effectiveOwned = effectiveOwned.toMutableMap().apply { remove(GameConfig.RAINBOW_GRAVEL_ID) }
+        baseState = baseState.copy(
+          coins = baseState.coins + GameConfig.RAINBOW_GRAVEL_REFUND,
+          equippedSandId = if (baseState.equippedSandId == GameConfig.RAINBOW_GRAVEL_ID) null else baseState.equippedSandId,
+          rainbowGravelRefunded = true,
+        )
+        showMessage(getApplication<Application>().getString(R.string.toast_rainbow_gravel_refunded))
+        emitFloatingReward(coins = GameConfig.RAINBOW_GRAVEL_REFUND, xp = 0, label = "Refund")
+      } else {
+        baseState = baseState.copy(
+          equippedSandId = if (baseState.equippedSandId == GameConfig.RAINBOW_GRAVEL_ID) null else baseState.equippedSandId,
+          rainbowGravelRefunded = true,
+        )
+      }
+      if (persist) repository.savePlayerState(baseState)
+    }
+
+    // One-time cleanup for existing saves owning >1 oxygen device or >1 filter:
+    // keep the most expensive one with its upgrades, remove extras, refund full coins paid.
+    val gearCleanup = ShopEngine.cleanupDuplicateGear(baseState, effectiveOwned)
+    if (gearCleanup.removedItemIds.isNotEmpty()) {
+      effectiveOwned = gearCleanup.updatedOwnedItems
+      val cleanupMaxHappy = CareEngine.maxHappinessForState(gearCleanup.updatedState, effectiveOwned, placedDecor)
+      baseState = if (gearCleanup.updatedState.happiness > cleanupMaxHappy) {
+        gearCleanup.updatedState.copy(happiness = cleanupMaxHappy)
+      } else {
+        gearCleanup.updatedState
+      }
+      if (persist) {
+        repository.applyDuplicateGearCleanup(baseState, gearCleanup.removedItemIds)
+      }
+      showMessage(getApplication<Application>().getString(R.string.toast_extra_gear_refunded, gearCleanup.refundCoins))
+      emitFloatingReward(coins = gearCleanup.refundCoins, xp = 0, label = "Refund")
+    }
+
+    val result = CareEngine.tick(
+      state = baseState,
+      wallNowMs = wallNow,
+      ownedItems = effectiveOwned,
+      placedDecor = placedDecor,
+      fishList = fishList,
+    )
+    var updatedFishList = result.updatedFish
+    val effectiveNowForSick = CareEngine.effectiveNowMs(result.updatedState, wallNow)
+
+    // When player is viewing the app, start the 48h untreated countdown the FIRST time they see a sick fish.
+    if (!result.clockMovedBack && !result.updatedState.allFishDead && updatedFishList.isNotEmpty()) {
+      val newlySeenSick = mutableListOf<String>()
+      updatedFishList = updatedFishList.map { fish ->
+        if (fish.isSick && isAppForeground && fish.sickSeenAtEpochMs <= 0L) {
+          newlySeenSick.add(fish.name)
+          fish.copy(sickSeenAtEpochMs = effectiveNowForSick)
+        } else {
+          fish
+        }
+      }
+      if (newlySeenSick.isNotEmpty()) {
+        val unnotified = updatedFishList.filter { it.isSick && !it.sickNotified }
+        if (unnotified.isNotEmpty()) {
+          val body = ReminderEngine.buildSickNotificationMessage(unnotified.map { it.name })
+          val posted = ReminderScheduler.showSickNotification(getApplication(), body)
+          if (posted) {
+            updatedFishList = updatedFishList.map { f -> if (f.isSick && !f.sickNotified) f.copy(sickNotified = true) else f }
+          }
+        }
+        showMessage(
+          if (newlySeenSick.size == 1) {
+            getApplication<Application>().getString(R.string.toast_fish_sick_single, newlySeenSick[0])
+          } else {
+            getApplication<Application>().getString(R.string.toast_fish_sick_multi, newlySeenSick.size)
+          },
+        )
+      }
+      if (persist) {
+        updatedFishList.forEachIndexed { idx, fish ->
+          if (fish != fishList[idx]) {
+            repository.updateFish(fish)
+          }
+        }
+      }
+    }
+
     // Run 72-hour neglect check BEFORE overwriting lastOpenedEpochMs with wallNow.
     var updated = CareEngine.applyNeglectCheck(
       state = result.updatedState,
-      fishList = fishList,
+      fishList = updatedFishList,
       wallNowMs = wallNow,
       clockMovedBack = result.clockMovedBack,
     )
+
+    // Run 48-hour untreated sickness death check.
+    var pendingSickDeathSummary = _uiState.value.pendingSickDeathSummary
+    val sickDeath = CareEngine.applySickDeathCheck(
+      state = updated,
+      fishList = updatedFishList,
+      effectiveNowMs = effectiveNowForSick,
+      clockMovedBack = result.clockMovedBack,
+    )
+    if (sickDeath.diedFish.isNotEmpty()) {
+      sickDeath.diedFish.forEach { dead -> repository.deleteFish(dead.id) }
+      updated = sickDeath.updatedState
+      updatedFishList = sickDeath.survivingFish
+      if (sickDeath.survivingFish.isNotEmpty()) {
+        pendingSickDeathSummary = SickDeathSummary(
+          diedFishNames = sickDeath.diedFish.map { it.name },
+          coinsLost = sickDeath.coinsLost,
+        )
+      }
+    }
+
     if (recordOpened && !updated.allFishDead) {
       updated = ReminderEngine.recordAppOpened(updated, wallNow)
-      if (fishList.isNotEmpty()) {
+      if (updatedFishList.isNotEmpty()) {
         ReminderScheduler.scheduleNeglectWarnings(getApplication(), wallNow, wallNow)
       }
     } else if (updated.allFishDead) {
       ReminderScheduler.cancelNeglectWarnings(getApplication())
     }
+    scheduleOrCancelSickAlert(updated, updatedFishList, effectiveOwned, wallNow)
     var pendingLevelUp = _uiState.value.pendingLevelUp
-    var updatedFishList = fishList
     val newGrowthEvents = mutableListOf<GrowthPopupEvent>()
 
     // One-time v1.1 migration: sync existing fish growth stage by age with NO coins or popups
@@ -408,29 +687,53 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     publishState(
       state = updated,
       fishList = updatedFishList,
-      ownedItems = ownedItems,
+      ownedItems = effectiveOwned,
+      placedDecor = placedDecor,
       wallNow = wallNow,
       clockMovedBack = result.clockMovedBack,
       pendingLevelUp = pendingLevelUp,
       pendingGrowths = allGrowths,
+      pendingSickDeathSummary = pendingSickDeathSummary,
     )
+  }
+
+  private fun scheduleOrCancelSickAlert(
+    state: PlayerStateEntity,
+    fishList: List<FishEntity>,
+    ownedItems: Map<String, OwnedItemEntity>,
+    wallNow: Long,
+  ) {
+    val app = getApplication<Application>()
+    if (!state.onboardingComplete || state.allFishDead || fishList.isEmpty()) {
+      ReminderScheduler.cancelSickAlert(app)
+      return
+    }
+    val nextSickAt = CareEngine.predictEarliestSickEpochMs(state, fishList, ownedItems, wallNow)
+    if (nextSickAt != null) {
+      ReminderScheduler.scheduleSickAlert(app, nextSickAt, wallNow)
+    } else {
+      ReminderScheduler.cancelSickAlert(app)
+    }
   }
 
   private fun publishState(
     state: PlayerStateEntity,
     fishList: List<FishEntity>,
     ownedItems: Map<String, OwnedItemEntity>,
+    placedDecor: List<PlacedDecorEntity> = _uiState.value.placedDecor,
     wallNow: Long,
     clockMovedBack: Boolean,
     pendingLevelUp: ProgressionEngine.LevelUpInfo? = _uiState.value.pendingLevelUp,
     pendingGrowths: List<GrowthPopupEvent> = _uiState.value.pendingGrowths,
+    pendingSickDeathSummary: SickDeathSummary? = _uiState.value.pendingSickDeathSummary,
   ) {
     val effectiveNow = CareEngine.effectiveNowMs(state, wallNow)
-    val maxHappy = CareEngine.maxHappinessForState(state, ownedItems)
-    val moods = PersonalityEngine.moodsByFishId(state, ownedItems, fishList)
-    val avgMood = PersonalityEngine.averageMood(state, ownedItems, fishList)
+    val maxHappy = CareEngine.maxHappinessForState(state, ownedItems, placedDecor)
+    val moods = PersonalityEngine.moodsByFishId(state, ownedItems, fishList, placedDecor)
+    val avgMood = PersonalityEngine.averageMood(state, ownedItems, fishList, placedDecor)
     val selectedId = _uiState.value.selectedFishForDialog?.id
     val updatedSelected = selectedId?.let { id -> fishList.firstOrNull { it.id == id } }
+    val sickCount = fishList.count { it.isSick }
 
     audioManager.configure(musicOn = state.musicEnabled, soundOn = state.soundEnabled)
 
@@ -440,10 +743,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         playerState = state,
         fishList = fishList,
         ownedItems = ownedItems,
+        placedDecor = placedDecor,
         maxHappiness = maxHappy,
         fishMoods = moods,
         averageMood = avgMood,
-        isSick = if (fishList.isNotEmpty()) moods.values.all { m -> m < GameConfig.SICK_HAPPINESS_THRESHOLD } else state.happiness < GameConfig.SICK_HAPPINESS_THRESHOLD,
+        isSick = sickCount > 0,
+        sickFishCount = sickCount,
+        medicineSelected = state.selectedFoodId == GameConfig.MEDICINE_ID,
         luckyPoopCountToday = LuckyPoopEngine.countToday(state, effectiveNow),
         hasOwnedLight = ShopEngine.hasOwnedLight(ownedItems),
         lightEffectivelyOn = ShopEngine.isLightEffectivelyOn(state, ownedItems),
@@ -456,7 +762,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         checkCooldownMs = CareEngine.checkCooldownMs(state, effectiveNow),
         pendingLevelUp = pendingLevelUp,
         pendingGrowths = pendingGrowths,
+        pendingSickDeathSummary = pendingSickDeathSummary,
         selectedFishForDialog = updatedSelected,
+        miniGameCoinsToday = MiniGameEngine.earnedToday(state, effectiveNow),
+        miniGameCoinsRemaining = MiniGameEngine.remainingToday(state, effectiveNow),
+        unlockedFactIds = FishFacts.parseUnlockedIds(state.unlockedFactIdsCsv),
       )
     }
   }
@@ -489,6 +799,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         lightOn = true,
         showFishLabels = true,
         growthV11Synced = true,
+        rainbowGravelRefunded = true,
       )
       val starterFish = FishEntity(
         speciesId = species.id,
@@ -503,7 +814,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
       repository.savePlayerState(baseState)
       repository.insertFish(starterFish)
       val fishList = repository.fishList.first()
-      applyAndPublishTick(baseState, fishList, emptyMap(), persist = true, checkDailyLogin = true, recordOpened = true)
+      applyAndPublishTick(baseState, fishList, emptyMap(), emptyList(), persist = true, checkDailyLogin = true, recordOpened = true)
       _uiState.update { it.copy(isGuideVisible = true, guideStep = 0) }
     }
   }
@@ -568,7 +879,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
       val fishList = repository.getFishList()
       ReminderScheduler.scheduleNeglectWarnings(getApplication(), wallNow, wallNow)
       _uiState.update { it.copy(isChoosingReplacementFish = false) }
-      publishState(updatedState, fishList, current.ownedItems, wallNow, clockMovedBack = false)
+      publishState(updatedState, fishList, current.ownedItems, current.placedDecor, wallNow, clockMovedBack = false)
     }
   }
 
@@ -578,17 +889,70 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
+  fun dismissSickDeathSummary() {
+    _uiState.update { it.copy(pendingSickDeathSummary = null) }
+  }
+
   fun onFeedClick() {
     viewModelScope.launch {
       val wallNow = System.currentTimeMillis()
       val current = _uiState.value
       if (current.playerState.allFishDead || current.fishList.isEmpty()) return@launch
-      val ticked = CareEngine.tick(current.playerState, wallNow, ownedItems = current.ownedItems)
+
+      // Handle Medicine separately: cures all sick fish, does NOT feed or grant rewards, switches back to previous food.
+      if (current.playerState.selectedFoodId == GameConfig.MEDICINE_ID) {
+        val medQty = current.ownedItems[GameConfig.MEDICINE_ID]?.quantity ?: 0
+        if (medQty <= 0) {
+          val fallback = ShopEngine.resolveReturnFoodId(current.playerState.previousFoodId, current.ownedItems)
+          val fixedState = current.playerState.copy(selectedFoodId = fallback)
+          repository.savePlayerState(fixedState)
+          publishState(fixedState, current.fishList, current.ownedItems, current.placedDecor, wallNow, current.clockMovedBack)
+          showMessage(getApplication<Application>().getString(R.string.toast_medicine_empty))
+          return@launch
+        }
+        val sickFish = current.fishList.filter { it.isSick }
+        if (sickFish.isEmpty()) {
+          showMessage(getApplication<Application>().getString(R.string.toast_medicine_no_sick))
+          return@launch
+        }
+        val (newState, newMedOwned) = ShopEngine.consumeMedicineDose(current.playerState, current.ownedItems)
+        val updatedOwned = current.ownedItems.toMutableMap()
+        newMedOwned?.let {
+          repository.saveOwnedItem(it)
+          updatedOwned[it.itemId] = it
+        }
+        val curedFishList = current.fishList.map { fish ->
+          if (fish.isSick || fish.sickConditionMs > 0L || fish.sickSeenAtEpochMs > 0L || fish.sickNotified) {
+            val cured = fish.copy(isSick = false, sickConditionMs = 0L, sickSeenAtEpochMs = 0L, sickNotified = false)
+            repository.updateFish(cured)
+            cured
+          } else {
+            fish
+          }
+        }
+        repository.savePlayerState(newState)
+        scheduleOrCancelSickAlert(newState, curedFishList, updatedOwned, wallNow)
+        publishState(newState, curedFishList, updatedOwned, current.placedDecor, wallNow, current.clockMovedBack)
+        _tankEffects.tryEmit(TankEffectEvent.Pellets(effectSeq++, GameConfig.MEDICINE_ID))
+        _tankEffects.tryEmit(TankEffectEvent.CleanSparkles(effectSeq++))
+        audioManager.playSfx(TankAudioManager.Sfx.HEART)
+        showMessage(getApplication<Application>().getString(R.string.toast_medicine_used, sickFish.size))
+        return@launch
+      }
+
+      val ticked = CareEngine.tick(
+        state = current.playerState,
+        wallNowMs = wallNow,
+        ownedItems = current.ownedItems,
+        placedDecor = current.placedDecor,
+        fishList = current.fishList,
+      )
       val outcome = CareEngine.feed(
         state = ticked.updatedState,
         wallNowMs = wallNow,
         clockMovedBack = ticked.clockMovedBack,
         ownedItems = current.ownedItems,
+        placedDecor = current.placedDecor,
       )
       val updatedOwned = current.ownedItems.toMutableMap()
       outcome.updatedOwnedFood?.let { food ->
@@ -601,14 +965,26 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
       } else {
         outcome.updatedState
       }
+      // Reset sickConditionMs on healthy fish since fullness is now 100
+      val resetFishList = ticked.updatedFish.mapIndexed { idx, fish ->
+        if (!fish.isSick && fish.sickConditionMs != 0L) {
+          val reset = fish.copy(sickConditionMs = 0L)
+          repository.updateFish(reset)
+          reset
+        } else {
+          if (fish != current.fishList[idx]) repository.updateFish(fish)
+          fish
+        }
+      }
       repository.savePlayerState(stateWithFeedFlag)
+      scheduleOrCancelSickAlert(stateWithFeedFlag, resetFishList, updatedOwned, wallNow)
       val mergedLevel = mergeLevelUps(current.pendingLevelUp, outcome.levelUp)
-      publishState(stateWithFeedFlag, current.fishList, updatedOwned, wallNow, ticked.clockMovedBack, mergedLevel)
+      publishState(stateWithFeedFlag, resetFishList, updatedOwned, current.placedDecor, wallNow, ticked.clockMovedBack, mergedLevel)
       _tankEffects.tryEmit(TankEffectEvent.Pellets(effectSeq++, outcome.usedFoodId))
       audioManager.playSfx(TankAudioManager.Sfx.FEED)
       if (outcome.levelUp != null) audioManager.playSfx(TankAudioManager.Sfx.LEVEL_UP)
 
-      val reactions = PersonalityEngine.reactionsForFood(current.fishList, outcome.usedFoodId)
+      val reactions = PersonalityEngine.reactionsForFood(resetFishList, outcome.usedFoodId)
       if (reactions.isNotEmpty()) {
         _tankEffects.tryEmit(TankEffectEvent.FishReactions(effectSeq++, reactions))
       }
@@ -618,26 +994,33 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(shouldRequestNotificationPermission = true) }
       }
 
-      if (outcome.boostApplied) {
+      val app = getApplication<Application>()
+      if (outcome.rewardApplied) {
         emitFloatingReward(outcome.coinsEarned, outcome.xpEarned)
-        if (outcome.switchedToPellets) {
-          showMessage(getApplication<Application>().getString(R.string.toast_food_ran_out, outcome.usedFoodName))
-        } else {
-          showMessage(
-            getApplication<Application>().getString(
-              R.string.toast_fed_reward,
-              outcome.coinsEarned,
-              outcome.xpEarned,
-              outcome.happinessDelta.roundToInt(),
-            ),
-          )
-        }
-      } else if (outcome.switchedToPellets) {
-        showMessage(getApplication<Application>().getString(R.string.toast_food_ran_out, outcome.usedFoodName))
-      } else {
-        val waitText = CareEngine.formatShortDuration(outcome.nextAvailableInMs)
-        showMessage(getApplication<Application>().getString(R.string.toast_fed_cooldown, waitText))
       }
+      val baseMsg = when {
+        outcome.switchedToPellets -> app.getString(R.string.toast_food_ran_out, outcome.usedFoodName)
+        outcome.rewardApplied && outcome.happyBoostApplied -> app.getString(
+          R.string.toast_fed_reward,
+          outcome.coinsEarned,
+          outcome.xpEarned,
+          outcome.happinessDelta.roundToInt(),
+        )
+        outcome.rewardApplied -> app.getString(
+          R.string.toast_fed_reward_no_happy,
+          outcome.coinsEarned,
+          outcome.xpEarned,
+        )
+        outcome.happyBoostApplied -> app.getString(
+          R.string.toast_fed_boost,
+          outcome.happinessDelta.roundToInt(),
+        )
+        else -> app.getString(
+          R.string.toast_fed_cooldown,
+          CareEngine.formatShortDuration(outcome.nextAvailableInMs),
+        )
+      }
+      showMessage(baseMsg)
     }
   }
 
@@ -646,34 +1029,64 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
       val wallNow = System.currentTimeMillis()
       val current = _uiState.value
       if (current.playerState.allFishDead || current.fishList.isEmpty()) return@launch
-      val ticked = CareEngine.tick(current.playerState, wallNow, ownedItems = current.ownedItems)
+      val ticked = CareEngine.tick(
+        state = current.playerState,
+        wallNowMs = wallNow,
+        ownedItems = current.ownedItems,
+        placedDecor = current.placedDecor,
+        fishList = current.fishList,
+      )
       val outcome = CareEngine.clean(
         state = ticked.updatedState,
         wallNowMs = wallNow,
         clockMovedBack = ticked.clockMovedBack,
         ownedItems = current.ownedItems,
+        placedDecor = current.placedDecor,
       )
+      val resetFishList = ticked.updatedFish.mapIndexed { idx, fish ->
+        if (!fish.isSick && fish.sickConditionMs != 0L) {
+          val reset = fish.copy(sickConditionMs = 0L)
+          repository.updateFish(reset)
+          reset
+        } else {
+          if (fish != current.fishList[idx]) repository.updateFish(fish)
+          fish
+        }
+      }
       repository.savePlayerState(outcome.updatedState)
+      scheduleOrCancelSickAlert(outcome.updatedState, resetFishList, current.ownedItems, wallNow)
       val mergedLevel = mergeLevelUps(current.pendingLevelUp, outcome.levelUp)
-      publishState(outcome.updatedState, current.fishList, current.ownedItems, wallNow, ticked.clockMovedBack, mergedLevel)
+      publishState(outcome.updatedState, resetFishList, current.ownedItems, current.placedDecor, wallNow, ticked.clockMovedBack, mergedLevel)
       _tankEffects.tryEmit(TankEffectEvent.CleanSparkles(effectSeq++))
       audioManager.playSfx(TankAudioManager.Sfx.CLEAN)
       if (outcome.levelUp != null) audioManager.playSfx(TankAudioManager.Sfx.LEVEL_UP)
 
-      if (outcome.boostApplied) {
+      val app = getApplication<Application>()
+      if (outcome.rewardApplied) {
         emitFloatingReward(outcome.coinsEarned, outcome.xpEarned)
-        showMessage(
-          getApplication<Application>().getString(
-            R.string.toast_cleaned_reward,
-            outcome.coinsEarned,
-            outcome.xpEarned,
-            outcome.happinessDelta.roundToInt(),
-          ),
-        )
-      } else {
-        val waitText = CareEngine.formatShortDuration(outcome.nextAvailableInMs)
-        showMessage(getApplication<Application>().getString(R.string.toast_cleaned_no_boost, waitText))
       }
+      val msg = when {
+        outcome.rewardApplied && outcome.happyBoostApplied -> app.getString(
+          R.string.toast_cleaned_reward,
+          outcome.coinsEarned,
+          outcome.xpEarned,
+          outcome.happinessDelta.roundToInt(),
+        )
+        outcome.rewardApplied -> app.getString(
+          R.string.toast_cleaned_reward_no_happy,
+          outcome.coinsEarned,
+          outcome.xpEarned,
+        )
+        outcome.happyBoostApplied -> app.getString(
+          R.string.toast_cleaned_boost,
+          outcome.happinessDelta.roundToInt(),
+        )
+        else -> app.getString(
+          R.string.toast_cleaned_no_boost,
+          CareEngine.formatShortDuration(outcome.nextAvailableInMs),
+        )
+      }
+      showMessage(msg)
     }
   }
 
@@ -682,51 +1095,61 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
       val wallNow = System.currentTimeMillis()
       val current = _uiState.value
       if (current.playerState.allFishDead || current.fishList.isEmpty()) return@launch
-      val ticked = CareEngine.tick(current.playerState, wallNow, ownedItems = current.ownedItems)
+      val ticked = CareEngine.tick(
+        state = current.playerState,
+        wallNowMs = wallNow,
+        ownedItems = current.ownedItems,
+        placedDecor = current.placedDecor,
+        fishList = current.fishList,
+      )
       val outcome = CareEngine.check(
         state = ticked.updatedState,
         wallNowMs = wallNow,
         clockMovedBack = ticked.clockMovedBack,
-        fishList = current.fishList,
+        fishList = ticked.updatedFish,
         ownedItems = current.ownedItems,
+        placedDecor = current.placedDecor,
       )
       repository.savePlayerState(outcome.updatedState)
       val mergedLevel = mergeLevelUps(current.pendingLevelUp, outcome.levelUp)
-      publishState(outcome.updatedState, current.fishList, current.ownedItems, wallNow, ticked.clockMovedBack, mergedLevel)
+      publishState(outcome.updatedState, ticked.updatedFish, current.ownedItems, current.placedDecor, wallNow, ticked.clockMovedBack, mergedLevel)
       _tankEffects.tryEmit(TankEffectEvent.CheckHearts(effectSeq++))
       audioManager.playSfx(if (outcome.happyBonusAwarded) TankAudioManager.Sfx.COIN else TankAudioManager.Sfx.HEART)
       if (outcome.levelUp != null) audioManager.playSfx(TankAudioManager.Sfx.LEVEL_UP)
 
-      if (outcome.boostApplied) {
-        val label = if (outcome.happyBonusAwarded) {
-          getApplication<Application>().getString(R.string.happy_bonus_label)
-        } else {
-          null
-        }
+      val app = getApplication<Application>()
+      if (outcome.rewardApplied) {
+        val label = if (outcome.happyBonusAwarded) app.getString(R.string.happy_bonus_label) else null
         emitFloatingReward(outcome.coinsEarned, outcome.xpEarned, label = label)
-        if (outcome.happyBonusAwarded) {
-          showMessage(
-            getApplication<Application>().getString(
-              R.string.toast_checked_happy_bonus,
-              outcome.coinsEarned,
-              outcome.xpEarned,
-              outcome.happyBonusCoins,
-            ),
-          )
-        } else {
-          showMessage(
-            getApplication<Application>().getString(
-              R.string.toast_checked_reward,
-              outcome.coinsEarned,
-              outcome.xpEarned,
-              outcome.happinessDelta.roundToInt(),
-            ),
-          )
-        }
-      } else {
-        val waitText = CareEngine.formatShortDuration(outcome.nextAvailableInMs)
-        showMessage(getApplication<Application>().getString(R.string.toast_checked_wait_duration, waitText))
       }
+      val msg = when {
+        outcome.rewardApplied && outcome.happyBonusAwarded -> app.getString(
+          R.string.toast_checked_happy_bonus,
+          outcome.coinsEarned,
+          outcome.xpEarned,
+          outcome.happyBonusCoins,
+        )
+        outcome.rewardApplied && outcome.happyBoostApplied -> app.getString(
+          R.string.toast_checked_reward,
+          outcome.coinsEarned,
+          outcome.xpEarned,
+          outcome.happinessDelta.roundToInt(),
+        )
+        outcome.rewardApplied -> app.getString(
+          R.string.toast_checked_reward_no_happy,
+          outcome.coinsEarned,
+          outcome.xpEarned,
+        )
+        outcome.happyBoostApplied -> app.getString(
+          R.string.toast_checked_boost,
+          outcome.happinessDelta.roundToInt(),
+        )
+        else -> app.getString(
+          R.string.toast_checked_wait_duration,
+          CareEngine.formatShortDuration(outcome.nextAvailableInMs),
+        )
+      }
+      showMessage(msg)
     }
   }
 
@@ -739,7 +1162,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
       }
       val updated = current.playerState.copy(lightOn = !current.playerState.lightOn)
       repository.savePlayerState(updated)
-      publishState(updated, current.fishList, current.ownedItems, System.currentTimeMillis(), current.clockMovedBack)
+      publishState(updated, current.fishList, current.ownedItems, current.placedDecor, System.currentTimeMillis(), current.clockMovedBack)
       audioManager.playSfx(TankAudioManager.Sfx.BUBBLE)
       if (updated.lightOn) {
         val reactions = PersonalityEngine.reactionsForLight(current.fishList, updated.equippedLightId, true)
@@ -765,6 +1188,32 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     _uiState.update { it.copy(activeShopTab = tab) }
   }
 
+  fun setShopFishMarketMode(isMarketMode: Boolean) {
+    _uiState.update { current ->
+      val openItemsByDefault = isMarketMode && !MarketEngine.isMarketUnlocked(current.playerState)
+      current.copy(
+        shopFishMarketMode = isMarketMode,
+        shopMarketItemsTab = if (openItemsByDefault) true else current.shopMarketItemsTab,
+      )
+    }
+  }
+
+  fun setShopMarketItemsTab(isItemsTab: Boolean) {
+    _uiState.update { it.copy(shopMarketItemsTab = isItemsTab) }
+  }
+
+  fun openMarketItems() {
+    _uiState.update {
+      it.copy(
+        isShopOpen = true,
+        previewItemId = null,
+        activeShopTab = GameConfig.ShopTab.FISH,
+        shopFishMarketMode = true,
+        shopMarketItemsTab = true,
+      )
+    }
+  }
+
   fun startPreview(itemId: String) {
     _uiState.update { it.copy(isShopOpen = false, previewItemId = itemId) }
   }
@@ -776,6 +1225,37 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
   fun buyShopItem(itemId: String) {
     viewModelScope.launch {
       val current = _uiState.value
+      val shopItem = GameConfig.findShopItem(itemId)
+      if (shopItem == null) {
+        showMessage("Item not found")
+        return@launch
+      }
+      if (shopItem.isDraggableDecor) {
+        val res = ShopEngine.buyDecorInstance(current.playerState, current.placedDecor, itemId)
+        if (!res.success || res.newDecor == null) {
+          showMessage(res.message)
+          return@launch
+        }
+        repository.insertPlacedDecor(res.newDecor)
+        repository.savePlayerState(res.updatedState)
+        val updatedDecor = repository.getPlacedDecor()
+        publishState(
+          state = res.updatedState,
+          fishList = current.fishList,
+          ownedItems = current.ownedItems,
+          placedDecor = updatedDecor,
+          wallNow = System.currentTimeMillis(),
+          clockMovedBack = current.clockMovedBack,
+        )
+        if (current.previewItemId == itemId) {
+          _uiState.update { it.copy(previewItemId = null) }
+        }
+        audioManager.playSfx(TankAudioManager.Sfx.BUY)
+        emitItemEquipReactions(current.fishList, res.updatedState, current.ownedItems, itemId)
+        showMessage(res.message)
+        return@launch
+      }
+
       val result = ShopEngine.buyItem(current.playerState, current.ownedItems, itemId)
       if (!result.success) {
         showMessage(result.message)
@@ -791,6 +1271,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         state = result.updatedState,
         fishList = current.fishList,
         ownedItems = updatedOwned,
+        placedDecor = current.placedDecor,
         wallNow = System.currentTimeMillis(),
         clockMovedBack = current.clockMovedBack,
       )
@@ -822,6 +1303,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         state = result.updatedState,
         fishList = current.fishList,
         ownedItems = updatedOwned,
+        placedDecor = current.placedDecor,
         wallNow = System.currentTimeMillis(),
         clockMovedBack = current.clockMovedBack,
       )
@@ -839,6 +1321,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         state = updated,
         fishList = current.fishList,
         ownedItems = current.ownedItems,
+        placedDecor = current.placedDecor,
         wallNow = System.currentTimeMillis(),
         clockMovedBack = current.clockMovedBack,
       )
@@ -846,6 +1329,111 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
       emitItemEquipReactions(current.fishList, updated, current.ownedItems, itemId)
       val name = GameConfig.findShopItem(itemId)?.name ?: "item"
       showMessage("Equipped $name")
+    }
+  }
+
+  fun toggleDecorPlaced(instanceId: Long) {
+    viewModelScope.launch {
+      val current = _uiState.value
+      val target = current.placedDecor.firstOrNull { it.id == instanceId } ?: return@launch
+      val newPlaced = !target.isPlaced
+      if (newPlaced) {
+        val cat = runCatching { GameConfig.ShopCategory.valueOf(target.category) }.getOrNull() ?: return@launch
+        val limit = GameConfig.maxDecorOwned(cat)
+        val alreadyPlaced = current.placedDecor.count { it.category == target.category && it.isPlaced }
+        if (alreadyPlaced >= limit) {
+          showMessage("Remove one placed ${cat.label.lowercase()} first (max $limit).")
+          return@launch
+        }
+      }
+      repository.updatePlacedDecorPlaced(instanceId, newPlaced)
+      val updatedList = current.placedDecor.map { if (it.id == instanceId) it.copy(isPlaced = newPlaced) else it }
+      publishState(
+        state = current.playerState,
+        fishList = current.fishList,
+        ownedItems = current.ownedItems,
+        placedDecor = updatedList,
+        wallNow = System.currentTimeMillis(),
+        clockMovedBack = current.clockMovedBack,
+      )
+      audioManager.playSfx(TankAudioManager.Sfx.BUBBLE)
+      if (newPlaced) {
+        emitItemEquipReactions(current.fishList, current.playerState, current.ownedItems, target.itemId)
+      }
+    }
+  }
+
+  fun sellShopItem(itemId: String) {
+    viewModelScope.launch {
+      val current = _uiState.value
+      val shopItem = GameConfig.findShopItem(itemId)
+      val allowEarlySell = shopItem != null && ShopEngine.isSingleOwnedCategory(shopItem.category)
+      if (!allowEarlySell && !MarketEngine.isMarketUnlocked(current.playerState)) {
+        showMessage("Market unlocks at Level ${GameConfig.MARKET_UNLOCK_LEVEL}")
+        return@launch
+      }
+      val res = ShopEngine.sellNonDecorItem(current.playerState, current.ownedItems, itemId)
+      if (!res.success) {
+        showMessage(res.message)
+        return@launch
+      }
+      repository.deleteOwnedItem(itemId)
+      repository.savePlayerState(res.updatedState)
+      val updatedOwned = current.ownedItems.toMutableMap().apply { remove(itemId) }
+      // Clamp happiness if max happiness dropped after selling an item
+      val newMax = CareEngine.maxHappinessForState(res.updatedState, updatedOwned, current.placedDecor)
+      val clampedState = if (res.updatedState.happiness > newMax) {
+        res.updatedState.copy(happiness = newMax).also { repository.savePlayerState(it) }
+      } else {
+        res.updatedState
+      }
+      publishState(
+        state = clampedState,
+        fishList = current.fishList,
+        ownedItems = updatedOwned,
+        placedDecor = current.placedDecor,
+        wallNow = System.currentTimeMillis(),
+        clockMovedBack = current.clockMovedBack,
+      )
+      audioManager.playSfx(TankAudioManager.Sfx.COIN)
+      emitFloatingReward(coins = res.refundCoins, xp = 0, label = "Sold")
+      showMessage(res.message)
+    }
+  }
+
+  fun sellDecorItem(instanceId: Long) {
+    viewModelScope.launch {
+      val current = _uiState.value
+      if (!MarketEngine.isMarketUnlocked(current.playerState)) {
+        showMessage("Market unlocks at Level ${GameConfig.MARKET_UNLOCK_LEVEL}")
+        return@launch
+      }
+      val target = current.placedDecor.firstOrNull { it.id == instanceId } ?: return@launch
+      val res = ShopEngine.sellDecorInstance(current.playerState, target)
+      if (!res.success) {
+        showMessage(res.message)
+        return@launch
+      }
+      repository.deletePlacedDecor(instanceId)
+      val updatedDecor = current.placedDecor.filterNot { it.id == instanceId }
+      val newMax = CareEngine.maxHappinessForState(res.updatedState, current.ownedItems, updatedDecor)
+      val clampedState = if (res.updatedState.happiness > newMax) {
+        res.updatedState.copy(happiness = newMax)
+      } else {
+        res.updatedState
+      }
+      repository.savePlayerState(clampedState)
+      publishState(
+        state = clampedState,
+        fishList = current.fishList,
+        ownedItems = current.ownedItems,
+        placedDecor = updatedDecor,
+        wallNow = System.currentTimeMillis(),
+        clockMovedBack = current.clockMovedBack,
+      )
+      audioManager.playSfx(TankAudioManager.Sfx.COIN)
+      emitFloatingReward(coins = res.refundCoins, xp = 0, label = "Sold")
+      showMessage(res.message)
     }
   }
 
@@ -874,17 +1462,24 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
-  fun updateDecorPosition(itemId: String, newPosX: Float) {
+  fun updateDecorPosition(instanceId: Long, newPosX: Float) {
     val clamped = newPosX.coerceIn(GameConfig.DECOR_MIN_X, GameConfig.DECOR_MAX_X)
     _uiState.update { current ->
-      val existing = current.ownedItems[itemId] ?: return@update current
-      val updatedMap = current.ownedItems.toMutableMap().apply {
-        put(itemId, existing.copy(posX = clamped))
-      }
-      current.copy(ownedItems = updatedMap)
+      val updatedList = current.placedDecor.map { if (it.id == instanceId) it.copy(posX = clamped) else it }
+      current.copy(placedDecor = updatedList)
     }
     viewModelScope.launch {
-      repository.updateOwnedItemPosition(itemId, clamped)
+      repository.updatePlacedDecorPosition(instanceId, clamped)
+    }
+  }
+
+  fun updateOxygenPosition(newPosX: Float) {
+    val clamped = newPosX.coerceIn(GameConfig.OXYGEN_MIN_X, GameConfig.OXYGEN_MAX_X)
+    _uiState.update { current ->
+      current.copy(playerState = current.playerState.copy(oxygenPosX = clamped))
+    }
+    viewModelScope.launch {
+      repository.updateOxygenPosition(clamped)
     }
   }
 
@@ -906,6 +1501,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         effectiveNowMs = effectiveNow,
         spawnPosX = spawnX,
         spawnPosY = spawnY,
+        placedDecor = current.placedDecor,
       )
       if (!res.success || res.newFish == null) {
         showMessage(res.message)
@@ -914,7 +1510,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
       repository.savePlayerState(res.updatedState)
       repository.insertFish(res.newFish)
       val updatedFish = repository.getFishList()
-      publishState(res.updatedState, updatedFish, current.ownedItems, System.currentTimeMillis(), current.clockMovedBack)
+      publishState(res.updatedState, updatedFish, current.ownedItems, current.placedDecor, System.currentTimeMillis(), current.clockMovedBack)
       audioManager.playSfx(TankAudioManager.Sfx.BUY)
       showMessage(res.message)
     }
@@ -934,7 +1530,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
       repository.deleteFish(fish.id)
       repository.savePlayerState(res.updatedState)
       val updatedFish = repository.getFishList()
-      publishState(res.updatedState, updatedFish, current.ownedItems, wallNow, current.clockMovedBack)
+      publishState(res.updatedState, updatedFish, current.ownedItems, current.placedDecor, wallNow, current.clockMovedBack)
       audioManager.playSfx(TankAudioManager.Sfx.COIN)
       emitFloatingReward(coins = res.coinsEarned, xp = 0, label = "Market")
       showMessage(res.message)
@@ -951,7 +1547,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
       val updatedState = LuckyPoopEngine.collectPoop(current.playerState, poop, effectiveNow)
       repository.savePlayerState(updatedState)
       _uiState.update { it.copy(luckyPoops = it.luckyPoops.filterNot { p -> p.id == poopId }) }
-      publishState(updatedState, current.fishList, current.ownedItems, wallNow, current.clockMovedBack)
+      publishState(updatedState, current.fishList, current.ownedItems, current.placedDecor, wallNow, current.clockMovedBack)
       _tankEffects.tryEmit(TankEffectEvent.CleanSparkles(effectSeq++))
       audioManager.playSfx(TankAudioManager.Sfx.COIN)
       emitFloatingReward(coins = poop.coins, xp = 0, label = "Lucky Poop")
@@ -981,6 +1577,102 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     _uiState.update { it.copy(isSettingsOpen = false) }
   }
 
+  fun openPhotoMode() {
+    _uiState.update {
+      it.copy(
+        isPhotoMode = true,
+        selectedFishForDialog = null,
+        statusMessage = null,
+        isGuideVisible = false,
+      )
+    }
+  }
+
+  fun closePhotoMode() {
+    _uiState.update { it.copy(isPhotoMode = false) }
+  }
+
+  fun openGames() {
+    _uiState.update { it.copy(isGamesOpen = true, selectedFishForDialog = null) }
+  }
+
+  fun closeGames() {
+    _uiState.update { it.copy(isGamesOpen = false) }
+  }
+
+  fun onFactBottleTapped() {
+    val current = _uiState.value
+    if (current.activeFactBottle == null) return
+    val unlocked = FishFacts.parseUnlockedIds(current.playerState.unlockedFactIdsCsv)
+    val chosen = FishFacts.pickNextFact(unlocked)
+    val isNew = chosen.speciesId !in unlocked
+    val newUnlocked = unlocked + chosen.speciesId
+    val updatedState = if (isNew) {
+      current.playerState.copy(unlockedFactIdsCsv = FishFacts.encodeUnlockedIds(newUnlocked))
+    } else {
+      current.playerState
+    }
+    _uiState.update {
+      it.copy(
+        activeFactBottle = null,
+        activeFactPopup = chosen,
+        activeFactWasNew = isNew,
+        unlockedFactIds = newUnlocked,
+        playerState = updatedState,
+      )
+    }
+    audioManager.playSfx(TankAudioManager.Sfx.BUBBLE)
+    if (isNew) {
+      viewModelScope.launch {
+        repository.savePlayerState(updatedState)
+      }
+    }
+  }
+
+  fun onFactBottleExpired() {
+    _uiState.update { it.copy(activeFactBottle = null) }
+  }
+
+  fun dismissFactPopup() {
+    _uiState.update { it.copy(activeFactPopup = null, activeFactWasNew = false) }
+  }
+
+  fun awardMiniGameCoins(
+    requestedCoins: Int,
+    onResult: (MiniGameEngine.MiniGameRewardResult) -> Unit = {},
+  ) {
+    viewModelScope.launch {
+      val current = _uiState.value
+      val wallNow = System.currentTimeMillis()
+      val effectiveNow = CareEngine.effectiveNowMs(current.playerState, wallNow)
+      val result = MiniGameEngine.grantCoins(
+        state = current.playerState,
+        requestedCoins = requestedCoins,
+        effectiveNowMs = effectiveNow,
+        clockMovedBack = current.clockMovedBack,
+      )
+      if (result.updatedState != current.playerState) {
+        repository.savePlayerState(result.updatedState)
+      }
+      publishState(
+        state = result.updatedState,
+        fishList = current.fishList,
+        ownedItems = current.ownedItems,
+        placedDecor = current.placedDecor,
+        wallNow = wallNow,
+        clockMovedBack = current.clockMovedBack,
+      )
+      if (result.grantedCoins > 0) {
+        audioManager.playSfx(TankAudioManager.Sfx.COIN)
+      }
+      onResult(result)
+    }
+  }
+
+  fun playSfx(sfx: TankAudioManager.Sfx) {
+    audioManager.playSfx(sfx)
+  }
+
   fun startNewGame() {
     viewModelScope.launch {
       val app = getApplication<Application>()
@@ -991,8 +1683,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
       effectSeq = 1L
       rewardSeq = 1L
       poopSeq = 1L
+      bottleSeq = 1L
       waterTapTimestamps.clear()
       xpBarTapTimestamps.clear()
+      fishPicTapTimestamps.clear()
+      aboutTapTimestamps.clear()
       _uiState.value = GameUiState(
         isLoaded = true,
         playerState = PlayerStateEntity(),
@@ -1006,7 +1701,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
       val current = _uiState.value
       val updated = current.playerState.copy(showFishLabels = show)
       repository.savePlayerState(updated)
-      publishState(updated, current.fishList, current.ownedItems, System.currentTimeMillis(), current.clockMovedBack)
+      publishState(updated, current.fishList, current.ownedItems, current.placedDecor, System.currentTimeMillis(), current.clockMovedBack)
     }
   }
 
@@ -1015,7 +1710,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
       val current = _uiState.value
       val updated = current.playerState.copy(musicEnabled = enabled)
       repository.savePlayerState(updated)
-      publishState(updated, current.fishList, current.ownedItems, System.currentTimeMillis(), current.clockMovedBack)
+      publishState(updated, current.fishList, current.ownedItems, current.placedDecor, System.currentTimeMillis(), current.clockMovedBack)
     }
   }
 
@@ -1024,7 +1719,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
       val current = _uiState.value
       val updated = current.playerState.copy(soundEnabled = enabled)
       repository.savePlayerState(updated)
-      publishState(updated, current.fishList, current.ownedItems, System.currentTimeMillis(), current.clockMovedBack)
+      publishState(updated, current.fishList, current.ownedItems, current.placedDecor, System.currentTimeMillis(), current.clockMovedBack)
       if (enabled) audioManager.playSfx(TankAudioManager.Sfx.BUBBLE)
     }
   }
@@ -1047,7 +1742,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
       if (!current.playerState.guideCompleted) {
         val updated = current.playerState.copy(guideCompleted = true)
         repository.savePlayerState(updated)
-        publishState(updated, current.fishList, current.ownedItems, System.currentTimeMillis(), current.clockMovedBack)
+        publishState(updated, current.fishList, current.ownedItems, current.placedDecor, System.currentTimeMillis(), current.clockMovedBack)
       }
     }
   }
@@ -1070,7 +1765,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
           reminderEnabled = true,
         )
         repository.savePlayerState(updated)
-        publishState(updated, current.fishList, current.ownedItems, System.currentTimeMillis(), current.clockMovedBack)
+        publishState(updated, current.fishList, current.ownedItems, current.placedDecor, System.currentTimeMillis(), current.clockMovedBack)
         ReminderScheduler.scheduleNext(app, updated.reminderHour, updated.reminderMinute)
         val timeText = ReminderEngine.formatReminderTime(updated.reminderHour, updated.reminderMinute)
         showMessage(app.getString(R.string.toast_reminder_enabled, timeText))
@@ -1081,7 +1776,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         )
         repository.savePlayerState(updated)
         ReminderScheduler.cancel(app)
-        publishState(updated, current.fishList, current.ownedItems, System.currentTimeMillis(), current.clockMovedBack)
+        publishState(updated, current.fishList, current.ownedItems, current.placedDecor, System.currentTimeMillis(), current.clockMovedBack)
         showMessage(app.getString(R.string.toast_notifications_denied))
       }
     }
@@ -1096,7 +1791,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         notificationPermissionAsked = true,
       )
       repository.savePlayerState(updated)
-      publishState(updated, current.fishList, current.ownedItems, System.currentTimeMillis(), current.clockMovedBack)
+      publishState(updated, current.fishList, current.ownedItems, current.placedDecor, System.currentTimeMillis(), current.clockMovedBack)
       if (enabled) {
         ReminderScheduler.scheduleNext(app, updated.reminderHour, updated.reminderMinute)
         val timeText = ReminderEngine.formatReminderTime(updated.reminderHour, updated.reminderMinute)
@@ -1119,7 +1814,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         reminderMinute = safeMinute,
       )
       repository.savePlayerState(updated)
-      publishState(updated, current.fishList, current.ownedItems, System.currentTimeMillis(), current.clockMovedBack)
+      publishState(updated, current.fishList, current.ownedItems, current.placedDecor, System.currentTimeMillis(), current.clockMovedBack)
       if (updated.reminderEnabled) {
         ReminderScheduler.scheduleNext(app, safeHour, safeMinute)
         val timeText = ReminderEngine.formatReminderTime(safeHour, safeMinute)

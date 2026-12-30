@@ -45,7 +45,7 @@
     <string name="toast_fed_full">Fed! Fullness 100%%</string>
     <string name="toast_fed_cooldown">Fed! Next reward in %1$s</string>
     <string name="toast_cleaned_boost">Sparkling! Clean 100%%, Happiness +%1$d</string>
-    <string name="toast_cleaned_no_boost">Tank cleaned! Next boost in %1$s</string>
+    <string name="toast_cleaned_no_boost">Tank cleaned! Next reward in %1$s</string>
     <string name="toast_checked_boost">Checked in! Happiness +%1$d</string>
     <string name="toast_checked_wait">Already checked today</string>
     <string name="toast_checked_wait_duration">Checked! Next reward in %1$s</string>
@@ -76,7 +76,7 @@
     <string name="fish_available_in_shop">Available in Shop</string>
     <string name="fish_tier_starter">Starter</string>
     <string name="fish_tier_mid">Mid</string>
-    <string name="fish_tier_rare">Rare</string>
+    <string name="fish_tier_rare">Premium</string>
     <string name="confirm_name_hint">Names are permanent once confirmed.</string>
     <string name="edit_button">Edit</string>
     <string name="confirm_button">Confirm</string>
@@ -151,7 +151,7 @@
     <string name="buy_fish_dialog_title">Name your new %1$s</string>
     <string name="buy_fish_confirm">Adopt (%1$d)</string>
     <string name="market_locked_title">Fish Market locked</string>
-    <string name="market_locked_desc">Reach Level 5 to release fish for 50%% of their price.</string>
+    <string name="market_locked_desc">Reach Level 5 to sell fish and other items in the Market. Oxygen and filters can be sold at any level.</string>
     <string name="market_release_button">Release (+%1$d)</string>
     <string name="market_last_fish">Can\'t release last fish</string>
     <string name="market_wait_days">Needs 3 days (%1$s left)</string>
@@ -166,13 +166,13 @@
     <string name="guide_done">Got it!</string>
     <string name="guide_step_counter">%1$d / %2$d</string>
     <string name="guide_feed_title">1. Feed your fish</string>
-    <string name="guide_feed_body">Feed, Clean and Check rewards return every 3 hours. Fullness empties in 6h and cleanliness in 8h.</string>
+    <string name="guide_feed_body">Feed reward every 35m (40 coins, 10 XP), Clean every 1h (50 coins, 10 XP), and Check every 1h (15 coins, 8 XP). Happiness boosts once every 3 hours each. Fullness empties in 6h and cleanliness in 8h.</string>
     <string name="guide_check_title">2. Check in &amp; keep visiting</string>
-    <string name="guide_check_body">Check gives +3 coins per extra fish after 24h, and Happy Bonus pays once a day. Leaving the tank closed for 72 hours causes all fish to pass away (warnings at 24h and 48h).</string>
+    <string name="guide_check_body">Check gives +3 coins per extra fish after 24h, and Happy Bonus pays once a day. Fish can get sick after 12h hungry &amp; dirty — cure them with Medicine from Shop → Food before 48h! Leaving the tank closed for 72h causes all fish to pass away.</string>
     <string name="guide_coins_title">3. Earn coins</string>
-    <string name="guide_coins_body">Collect coins from daily login, feeding, cleaning, checking, fish growth milestones, and rare Lucky Poops at 80+ happiness.</string>
+    <string name="guide_coins_body">Collect coins from daily login (70 coins, 30 XP), feeding, cleaning, checking, fish growth milestones, and Lucky Poops (25 coins) at 80+ happiness.</string>
     <string name="guide_shop_title">4. Visit the Shop</string>
-    <string name="guide_shop_body">Buy decor, backdrops, food packs, and upgrades. Extra fish unlock at Level 2 and the Fish Market at Level 5.</string>
+    <string name="guide_shop_body">Buy decor, backdrops, food packs, Medicine (15 coins/dose), and upgrades. Extra fish unlock at Level 2 and the Market at Level 5.</string>
 
     <string name="settings_guide_title">Guide</string>
     <string name="settings_guide_desc">Show the quick 4-step tank walkthrough again</string>
@@ -220,10 +220,75 @@
     <!-- Neglect & Growth -->
     <string name="dead_title">Your fish passed away</string>
     <string name="dead_body">The tank was left closed for over 72 hours, and your fish couldn\'t survive without care.</string>
-    <string name="dead_coins_lost">50 coins lost to tank care costs. Your level, items, and remaining coins are safe.</string>
+    <string name="dead_coins_lost">%1$d coins lost (%2$d fish, 150 each). Your level, items, and remaining coins are safe.</string>
     <string name="say_goodbye_button">Say goodbye</string>
     <string name="growth_title">Growing up!</string>
     <string name="growth_body">%1$s grew to %2$d%% full size!</string>
     <string name="growth_coins_reward">+%1$d coins</string>
     <string name="growth_button">Hooray!</string>
+
+    <!-- v1.1 Phase 2: Shop & Item Selling -->
+    <string name="toast_rainbow_gravel_refunded">Rainbow Gravel removed — refunded 400 coins.</string>
+    <string name="decor_limit_reached">Sell one in the market first.</string>
+    <string name="decor_owned_count">Owned: %1$d/%2$d (tap a chip below to place/store)</string>
+    <string name="decor_placed_chip">Placed</string>
+    <string name="decor_stored_chip">Stored</string>
+    <string name="market_tab_fish">Fish</string>
+    <string name="market_tab_items">Items</string>
+    <string name="market_items_empty">No sellable items owned yet. Food cannot be sold.</string>
+    <string name="market_items_empty_early">No oxygen or filter owned yet. Other items unlock at Level 5.</string>
+    <string name="market_items_early_note">Oxygen and filters can be sold at any level. Other items unlock at Level 5.</string>
+    <string name="single_equip_limit_reached">Sell your current one first</string>
+    <string name="go_to_market_button">Market</string>
+    <string name="toast_extra_gear_refunded">Removed extra gear — refunded %1$d coins.</string>
+    <string name="market_sell_button">Sell (+%1$d)</string>
+    <string name="market_sell_title">Sell %1$s?</string>
+    <string name="market_sell_body">Sell %1$s for %2$d coins? It will leave your tank and any upgrades will be lost. You can buy it again later.</string>
+    <string name="market_sell_warning_header">Premium fish requirement warning:</string>
+    <string name="market_sell_confirm">Sell</string>
+
+    <!-- v1.1 Phase 3: Coins, Health, Medicine & Rewards -->
+    <string name="action_cure">Cure</string>
+    <string name="sick_notification_title">Tanktopia — Sick Fish!</string>
+    <string name="sick_banner_single">A fish is sick! Use Medicine in Shop → Food.</string>
+    <string name="sick_banner_multi">%1$d fish are sick! Use Medicine in Shop → Food.</string>
+    <string name="fish_sick_warning">Sick — use Medicine!</string>
+    <string name="sick_death_title">A fish didn\'t make it</string>
+    <string name="sick_death_body">%1$s passed away after 48 untreated hours. %2$d coins lost to tank care costs.</string>
+    <string name="toast_fish_sick_single">%1$s got sick! Buy Medicine in Shop → Food.</string>
+    <string name="toast_fish_sick_multi">%1$d fish got sick! Buy Medicine in Shop → Food.</string>
+    <string name="toast_medicine_empty">No Medicine doses left. Buy more in Shop → Food.</string>
+    <string name="toast_medicine_no_sick">No fish are sick right now — dose saved!</string>
+    <string name="toast_medicine_used">Medicine used! Cured %1$d sick fish.</string>
+    <string name="toast_fed_reward_no_happy">Yum! +%1$d coins, +%2$d XP</string>
+    <string name="toast_cleaned_reward_no_happy">Sparkling! +%1$d coins, +%2$d XP</string>
+    <string name="toast_checked_reward_no_happy">Checked! +%1$d coins, +%2$d XP</string>
+
+    <!-- Camera, Photo Mode, Games & Fish Facts -->
+    <string name="action_camera">Camera</string>
+    <string name="action_games">Games</string>
+    <string name="photo_mode_back">Back</string>
+    <string name="photo_mode_shutter">Take photo</string>
+    <string name="photo_saved_to_gallery">Photo saved to gallery!</string>
+    <string name="photo_save_failed">Could not save photo.</string>
+    <string name="photo_share_button">Share</string>
+    <string name="photo_share_title">Share Tanktopia photo</string>
+    <string name="fact_popup_title">Fish Fact</string>
+    <string name="fact_popup_new_title">New Fact Saved!</string>
+    <string name="fact_saved_count">Fact Book: %1$d / %2$d</string>
+    <string name="games_title">Games</string>
+    <string name="games_daily_coins">%1$d/%2$d today</string>
+    <string name="games_daily_cap_note">50 coins/day shared · No XP · Resets at midnight</string>
+    <string name="games_cap_reached">Daily limit reached</string>
+    <string name="games_fish_match_title">Fish Match</string>
+    <string name="games_fish_match_desc">12 cards, 6 pairs using your tank fish</string>
+    <string name="games_bubble_pop_title">Bubble Pop</string>
+    <string name="games_bubble_pop_desc">30 seconds · 1 coin per 5 bubbles popped</string>
+    <string name="games_fact_book_title">Fact Book</string>
+    <string name="games_fact_book_desc">%1$d of %2$d facts from floating bottles</string>
+    <string name="games_play_button">Play</string>
+    <string name="games_play_again">Play Again</string>
+    <string name="games_start_round">Start 30s Round</string>
+    <string name="games_fact_locked_hint">Find a floating bottle</string>
+    <string name="games_clock_paused">Clock moved back — coins paused</string>
 </resources>

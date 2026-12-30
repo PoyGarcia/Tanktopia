@@ -2,7 +2,9 @@ package com.example.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -43,12 +46,16 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -78,14 +85,28 @@ fun SettingsScreen(
   onChangeReminderTime: (hour: Int, minute: Int) -> Unit,
   onReplayGuide: () -> Unit,
   onNewGame: () -> Unit,
+  onAboutPanelTapped: () -> Unit = {},
+  statusMessage: String? = null,
+  onDismissMessage: () -> Unit = {},
   onBack: () -> Unit,
 ) {
   BackHandler(onBack = onBack)
+
+  val currentOnAboutPanelTapped by rememberUpdatedState(onAboutPanelTapped)
+  val currentOnDismissMessage by rememberUpdatedState(onDismissMessage)
+
+  LaunchedEffect(statusMessage) {
+    if (statusMessage != null) {
+      delay(2600L)
+      currentOnDismissMessage()
+    }
+  }
 
   var showTimePicker by remember { mutableStateOf(false) }
   var showAbout by remember { mutableStateOf(false) }
   var newGameStep by remember { mutableStateOf(0) } // 0 = closed, 1 = first confirm, 2 = final confirm
 
+  Box(modifier = Modifier.fillMaxSize()) {
   Column(
     modifier = Modifier
       .fillMaxSize()
@@ -447,6 +468,26 @@ fun SettingsScreen(
     }
   }
 
+  if (statusMessage != null && !showAbout) {
+    PixelPanel(
+      modifier = Modifier
+        .align(Alignment.BottomCenter)
+        .padding(bottom = 18.dp, start = 16.dp, end = 16.dp),
+      backgroundColor = TankPanelDark,
+      borderColor = CoinGold,
+      borderWidth = 1.5.dp,
+      contentPadding = 10.dp,
+    ) {
+      Text(
+        text = statusMessage,
+        style = MaterialTheme.typography.labelLarge,
+        color = SandCream,
+        textAlign = TextAlign.Center,
+      )
+    }
+  }
+  }
+
   if (showTimePicker) {
     val timePickerState = rememberTimePickerState(
       initialHour = playerState.reminderHour,
@@ -620,7 +661,12 @@ fun SettingsScreen(
         Column(
           modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(rememberScrollState())
+            .pointerInput(Unit) {
+              detectTapGestures {
+                currentOnAboutPanelTapped()
+              }
+            },
         ) {
           Text(
             text = stringResource(R.string.about_tanktopia_heading),
@@ -652,6 +698,24 @@ fun SettingsScreen(
             color = SandMuted,
             modifier = Modifier.testTag("about_version_text"),
           )
+          if (statusMessage != null) {
+            Spacer(Modifier.height(12.dp))
+            PixelPanel(
+              modifier = Modifier.fillMaxWidth(),
+              backgroundColor = AbyssDeep,
+              borderColor = CoinGold,
+              borderWidth = 1.5.dp,
+              contentPadding = 8.dp,
+            ) {
+              Text(
+                text = statusMessage,
+                style = MaterialTheme.typography.labelMedium,
+                color = SandCream,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+              )
+            }
+          }
         }
       },
       confirmButton = {

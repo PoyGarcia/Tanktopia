@@ -80,6 +80,25 @@ data class PlayerStateEntity(
   val lastSecretClaimEpochMs: Long = 0L,
   val lastXpSecretClaimEpochMs: Long = 0L,
   val growthV11Synced: Boolean = false,
+  val rainbowGravelRefunded: Boolean = false,
+
+  // v1.1 Phase 3: Separate 3h happiness boost timestamps, medicine return food, death summary, new secrets
+  val lastFeedHappyEpochMs: Long = 0L,
+  val lastCleanHappyEpochMs: Long = 0L,
+  val lastCheckHappyEpochMs: Long = 0L,
+  val previousFoodId: String = GameConfig.FOOD_PELLETS_ID,
+  val lastDeathCoinsLost: Int = 0,
+  val lastDeadFishCount: Int = 0,
+  val lastFishPicSecretClaimEpochMs: Long = 0L,
+  val lastAboutSecretClaimEpochMs: Long = 0L,
+
+  // Mini-games shared daily limit & Fish Fact Book
+  val miniGameCoinsToday: Int = 0,
+  val miniGameDayKey: Long = 0L,
+  val unlockedFactIdsCsv: String = "",
+
+  // Draggable active oxygen device horizontal position
+  val oxygenPosX: Float = GameConfig.DEFAULT_OXYGEN_POS_X,
 )
 
 @Entity(tableName = "fish")
@@ -93,11 +112,15 @@ data class FishEntity(
   val facingRight: Boolean = true,
   val lastGrowthStage: Int = 0,
   val colorVariant: Int = 0,
+  val isSick: Boolean = false,
+  val sickConditionMs: Long = 0L,
+  val sickSeenAtEpochMs: Long = 0L,
+  val sickNotified: Boolean = false,
 )
 
 /**
- * Tracks owned shop items, equipment upgrade levels (1..3), food portion counts,
- * and saved horizontal bottom placement positions for draggable decor.
+ * Tracks owned non-decor shop items, equipment upgrade levels (1..3), and food portion counts.
+ * (Legacy plant/driftwood/rock rows are migrated into placed_decor in v11.)
  */
 @Entity(tableName = "owned_items")
 data class OwnedItemEntity(
@@ -106,4 +129,17 @@ data class OwnedItemEntity(
   val level: Int = 1,
   val quantity: Int = 0,
   val posX: Float = 90f,
+)
+
+/**
+ * Tracks owned plant, driftwood, and rock pieces individually so players can own repeats
+ * (up to 5 plants, 2 driftwood, 2 rocks), place/unplace each one, drag independently, and sell one at a time.
+ */
+@Entity(tableName = "placed_decor")
+data class PlacedDecorEntity(
+  @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+  val itemId: String,
+  val category: String,
+  val posX: Float,
+  val isPlaced: Boolean = true,
 )

@@ -86,6 +86,15 @@ object ReminderEngine {
     else -> "Your fish miss you! Check in within 48 hours to keep them safe (72h away is fatal)."
   }
 
+  fun buildSickNotificationMessage(sickFishNames: List<String>): String {
+    val clean = sickFishNames.map { it.trim() }.filter { it.isNotEmpty() }
+    return when (clean.size) {
+      0 -> "A fish in your tank is sick! Give them Medicine in Tanktopia."
+      1 -> "${clean[0]} is sick! Visit Tanktopia and use Medicine to cure them."
+      else -> "${clean.size} of your fish are sick! Visit Tanktopia and use Medicine to cure them."
+    }
+  }
+
   fun recordAppOpened(
     state: PlayerStateEntity,
     nowMs: Long,

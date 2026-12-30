@@ -19,6 +19,9 @@ interface GameDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertPlayerState(state: PlayerStateEntity)
 
+  @Query("UPDATE player_state SET oxygenPosX = :posX WHERE id = 1")
+  suspend fun updateOxygenPosition(posX: Float)
+
   @Query("SELECT * FROM fish ORDER BY addedAtEpochMs ASC")
   fun observeFish(): Flow<List<FishEntity>>
 
@@ -47,6 +50,37 @@ interface GameDao {
   @Query("UPDATE owned_items SET posX = :posX WHERE itemId = :itemId")
   suspend fun updateOwnedItemPosition(itemId: String, posX: Float)
 
+  @Query("DELETE FROM owned_items WHERE itemId = :itemId")
+  suspend fun deleteOwnedItem(itemId: String)
+
+  @Transaction
+  suspend fun applyDuplicateGearCleanup(state: PlayerStateEntity, removedItemIds: List<String>) {
+    removedItemIds.forEach { deleteOwnedItem(it) }
+    upsertPlayerState(state)
+  }
+
+  // v1.1 Phase 2: Individual repeatable plant/driftwood/rock pieces
+  @Query("SELECT * FROM placed_decor ORDER BY id ASC")
+  fun observePlacedDecor(): Flow<List<PlacedDecorEntity>>
+
+  @Query("SELECT * FROM placed_decor ORDER BY id ASC")
+  suspend fun getPlacedDecor(): List<PlacedDecorEntity>
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun insertPlacedDecor(item: PlacedDecorEntity): Long
+
+  @Update
+  suspend fun updatePlacedDecor(item: PlacedDecorEntity)
+
+  @Query("UPDATE placed_decor SET posX = :posX WHERE id = :id")
+  suspend fun updatePlacedDecorPosition(id: Long, posX: Float)
+
+  @Query("UPDATE placed_decor SET isPlaced = :isPlaced WHERE id = :id")
+  suspend fun updatePlacedDecorPlaced(id: Long, isPlaced: Boolean)
+
+  @Query("DELETE FROM placed_decor WHERE id = :id")
+  suspend fun deletePlacedDecor(id: Long)
+
   // Full New Game reset
   @Query("DELETE FROM player_state")
   suspend fun clearPlayerState()
@@ -57,8 +91,12 @@ interface GameDao {
   @Query("DELETE FROM owned_items")
   suspend fun clearOwnedItems()
 
+  @Query("DELETE FROM placed_decor")
+  suspend fun clearPlacedDecor()
+
   @Transaction
   suspend fun clearAll() {
+    clearPlacedDecor()
     clearOwnedItems()
     clearFish()
     clearPlayerState()

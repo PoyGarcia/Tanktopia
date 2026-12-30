@@ -2,6 +2,7 @@ package com.example.game
 
 import com.example.game.data.FishEntity
 import com.example.game.data.OwnedItemEntity
+import com.example.game.data.PlacedDecorEntity
 import com.example.game.data.PlayerStateEntity
 import java.util.TimeZone
 import kotlin.random.Random
@@ -63,16 +64,11 @@ object MarketEngine {
     speciesId: String,
     state: PlayerStateEntity,
     ownedItems: Map<String, OwnedItemEntity>,
+    placedDecor: List<PlacedDecorEntity> = emptyList(),
   ): List<FishRequirement> {
-    val ownedPlants = ownedItems.keys.count { id ->
-      GameConfig.findShopItem(id)?.category == GameConfig.ShopCategory.PLANT
-    }
-    val ownedRocks = ownedItems.keys.count { id ->
-      GameConfig.findShopItem(id)?.category == GameConfig.ShopCategory.ROCK
-    }
-    val ownedDriftwood = ownedItems.keys.count { id ->
-      GameConfig.findShopItem(id)?.category == GameConfig.ShopCategory.DRIFTWOOD
-    }
+    val ownedPlants = placedDecor.count { it.category == GameConfig.ShopCategory.PLANT.name }
+    val ownedRocks = placedDecor.count { it.category == GameConfig.ShopCategory.ROCK.name }
+    val ownedDriftwood = placedDecor.count { it.category == GameConfig.ShopCategory.DRIFTWOOD.name }
     val maxFilterLevel = ownedItems.entries.maxOfOrNull { (id, item) ->
       if (GameConfig.findShopItem(id)?.category == GameConfig.ShopCategory.FILTER) item.level else 0
     } ?: 0
@@ -98,25 +94,13 @@ object MarketEngine {
       )
       "oscar" -> listOf(
         FishRequirement("Level 10", state.level >= 10),
-        FishRequirement(
-          label = "Own Golden Sand",
-          met = goldenSandEntity != null,
-          comingSoon = GameConfig.isPhase2Item("golden_sand"),
-        ),
+        FishRequirement("Own Golden Sand", goldenSandEntity != null),
         FishRequirement("Any filter at Lv.3", maxFilterLevel >= 3),
       )
       "arowana" -> listOf(
         FishRequirement("Level 12", state.level >= 12),
-        FishRequirement(
-          label = "Clam Bubbler at Lv.3",
-          met = (clamBubblerEntity?.level ?: 0) >= 3,
-          comingSoon = GameConfig.isPhase2Item("clam_bubbler"),
-        ),
-        FishRequirement(
-          label = "Smart Filter at Lv.3",
-          met = (smartFilterEntity?.level ?: 0) >= 3,
-          comingSoon = GameConfig.isPhase2Item("smart_filter"),
-        ),
+        FishRequirement("Clam Bubbler at Lv.3", (clamBubblerEntity?.level ?: 0) >= 3),
+        FishRequirement("Smart Filter at Lv.3", (smartFilterEntity?.level ?: 0) >= 3),
       )
       else -> emptyList()
     }
@@ -127,10 +111,11 @@ object MarketEngine {
     ownedItems: Map<String, OwnedItemEntity>,
     fishCount: Int,
     speciesId: String,
+    placedDecor: List<PlacedDecorEntity> = emptyList(),
   ): BuyFishCheck {
     if (!isFishTabUnlocked(state)) return BuyFishCheck.LockedByLevel
     if (fishCount >= GameConfig.MAX_FISH_IN_TANK) return BuyFishCheck.TankFull
-    val unmet = requirementsFor(speciesId, state, ownedItems).filter { !it.met }
+    val unmet = requirementsFor(speciesId, state, ownedItems, placedDecor).filter { !it.met }
     if (unmet.isNotEmpty()) return BuyFishCheck.RequirementsNotMet(unmet)
     val species = GameConfig.findSpecies(speciesId)
     if (state.coins < species.price) return BuyFishCheck.NotEnoughCoins(species.price)
@@ -147,13 +132,14 @@ object MarketEngine {
     effectiveNowMs: Long,
     spawnPosX: Float = 90f,
     spawnPosY: Float = 155f,
+    placedDecor: List<PlacedDecorEntity> = emptyList(),
   ): BuyFishResult {
     val validation = GameConfig.validateName(fishNameRaw)
     if (validation !is GameConfig.NameValidation.Valid) {
       return BuyFishResult(false, state, null, "Enter a valid name (1–12 characters)")
     }
     val species = GameConfig.findSpecies(speciesId)
-    return when (val check = checkBuyFish(state, ownedItems, fishCount, speciesId)) {
+    return when (val check = checkBuyFish(state, ownedItems, fishCount, speciesId, placedDecor)) {
       BuyFishCheck.LockedByLevel ->
         BuyFishResult(false, state, null, "Fish tab unlocks at Level ${GameConfig.FISH_TAB_UNLOCK_LEVEL}")
       BuyFishCheck.TankFull ->
@@ -191,14 +177,15 @@ object MarketEngine {
     if (!isMarketUnlocked(state)) return ReleaseCheck.LockedByLevel
     if (fishList.size <= 1) return ReleaseCheck.LastFish
     val ownedMs = (effectiveNowMs - fish.addedAtEpochMs).coerceAtLeast(0L)
+    val daysOwned = (ownedMs / GameConfig.DAY_MS).toInt()
     val requiredMs = GameConfig.MARKET_MIN_DAYS_OWNED * GameConfig.DAY_MS
     if (ownedMs < requiredMs) {
       return ReleaseCheck.TooYoung(
-        daysOwned = (ownedMs / GameConfig.DAY_MS).toInt(),
+        daysOwned = daysOwned,
         remainingMs = requiredMs - ownedMs,
       )
     }
-    return ReleaseCheck.Allowed(refundCoins = GameConfig.fishReleasePrice(fish.speciesId))
+    return ReleaseCheck.Allowed(refundCoins = GameConfig.fishSellPrice(fish.speciesId, daysOwned))
   }
 
   fun releaseFish(
@@ -230,20 +217,21 @@ object MarketEngine {
 
 object LuckyPoopEngine {
 
-  /** Sum of 1/2/3 bonus coins for each equipped & owned decor item (Sand, Plant, Driftwood, Rock). */
+  /** Bonus coins from equipped sand + best placed plant, driftwood, and rock. */
   fun decorBonus(
     state: PlayerStateEntity,
     ownedItems: Map<String, OwnedItemEntity>,
+    placedDecor: List<PlacedDecorEntity> = emptyList(),
   ): Int {
-    val equippedDecorIds = listOfNotNull(
-      state.equippedSandId,
-      state.equippedPlantId,
-      state.equippedDriftwoodId,
-      state.equippedRockId,
-    )
-    return equippedDecorIds.sumOf { id ->
+    val sandBonus = state.equippedSandId?.let { id ->
       if (ownedItems.containsKey(id)) GameConfig.findShopItem(id)?.luckyPoopBonus ?: 0 else 0
-    }
+    } ?: 0
+    val bestPlaced = placedDecor
+      .filter { it.isPlaced }
+      .groupBy { it.category }
+      .values
+      .sumOf { list -> list.maxOfOrNull { GameConfig.findShopItem(it.itemId)?.luckyPoopBonus ?: 0 } ?: 0 }
+    return sandBonus + bestPlaced
   }
 
   fun countToday(
@@ -273,8 +261,9 @@ object LuckyPoopEngine {
     state: PlayerStateEntity,
     ownedItems: Map<String, OwnedItemEntity>,
     fishList: List<FishEntity>,
+    placedDecor: List<PlacedDecorEntity> = emptyList(),
   ): List<FishEntity> = fishList.filter { fish ->
-    PersonalityEngine.moodForFish(state, ownedItems, fish) >= GameConfig.LUCKY_POOP_MIN_HAPPINESS
+    PersonalityEngine.moodForFish(state, ownedItems, fish, placedDecor) >= GameConfig.LUCKY_POOP_MIN_HAPPINESS
   }
 
   /** Per-fish natural Lucky Poop check using individual fish mood (80+). */
@@ -286,21 +275,20 @@ object LuckyPoopEngine {
     activeNaturalPoopCount: Int,
     clockMovedBack: Boolean,
     timeZone: TimeZone = TimeZone.getDefault(),
+    placedDecor: List<PlacedDecorEntity> = emptyList(),
   ): Boolean {
     if (clockMovedBack) return false
     val usedToday = countToday(state, effectiveNowMs, timeZone)
     if ((usedToday + activeNaturalPoopCount) >= GameConfig.LUCKY_POOP_MAX_PER_DAY) return false
-    return eligibleHappyFish(state, ownedItems, fishList).isNotEmpty()
+    return eligibleHappyFish(state, ownedItems, fishList, placedDecor).isNotEmpty()
   }
 
   fun rollCoins(
     state: PlayerStateEntity,
     ownedItems: Map<String, OwnedItemEntity>,
     random: Random = Random.Default,
-  ): Int {
-    val base = random.nextInt(GameConfig.LUCKY_POOP_MIN_COINS, GameConfig.LUCKY_POOP_MAX_COINS + 1)
-    return base + decorBonus(state, ownedItems)
-  }
+    placedDecor: List<PlacedDecorEntity> = emptyList(),
+  ): Int = GameConfig.LUCKY_POOP_FIXED_COINS
 
   fun collectPoop(
     state: PlayerStateEntity,

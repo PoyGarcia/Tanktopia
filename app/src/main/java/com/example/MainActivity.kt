@@ -30,6 +30,7 @@ import com.example.game.GameViewModel
 import com.example.game.ReminderScheduler
 import com.example.game.sprites.SpriteDecoder
 import com.example.ui.FishInfoDialog
+import com.example.ui.GamesScreen
 import com.example.ui.GrowthPopupDialog
 import com.example.ui.ImmersiveMode
 import com.example.ui.LevelUpDialog
@@ -142,7 +143,22 @@ class MainActivity : ComponentActivity() {
               onPreview = { viewModel.startPreview(it) },
               onBuyNewFish = { speciesId, colorVariant, name -> viewModel.buyNewFish(speciesId, colorVariant, name) },
               onReleaseFish = { fishId -> viewModel.releaseFish(fishId) },
+              onToggleDecorPlaced = { instanceId -> viewModel.toggleDecorPlaced(instanceId) },
+              onSellItem = { itemId -> viewModel.sellShopItem(itemId) },
+              onSellDecor = { instanceId -> viewModel.sellDecorItem(instanceId) },
+              onSetFishMarketMode = { viewModel.setShopFishMarketMode(it) },
+              onSetMarketItemsTab = { viewModel.setShopMarketItemsTab(it) },
+              onOpenMarketItems = { viewModel.openMarketItems() },
               onBack = { viewModel.closeShop() },
+            )
+          }
+
+          uiState.isGamesOpen -> {
+            GamesScreen(
+              uiState = uiState,
+              onAwardCoins = { coins, cb -> viewModel.awardMiniGameCoins(coins, cb) },
+              onPlaySfx = { sfx -> viewModel.playSfx(sfx) },
+              onBack = { viewModel.closeGames() },
             )
           }
 
@@ -163,6 +179,9 @@ class MainActivity : ComponentActivity() {
               onChangeReminderTime = { hour, minute -> viewModel.setReminderTime(hour, minute) },
               onReplayGuide = { viewModel.replayGuide() },
               onNewGame = { viewModel.startNewGame() },
+              onAboutPanelTapped = { viewModel.onAboutPanelTapped() },
+              statusMessage = uiState.statusMessage,
+              onDismissMessage = { viewModel.clearMessage() },
               onBack = { viewModel.closeSettings() },
             )
           }
@@ -180,14 +199,23 @@ class MainActivity : ComponentActivity() {
               onGuideNext = { viewModel.advanceGuide() },
               onGuideSkip = { viewModel.completeGuide() },
               onOpenSettings = { viewModel.openSettings() },
+              onOpenCamera = { viewModel.openPhotoMode() },
+              onCloseCamera = { viewModel.closePhotoMode() },
+              onOpenGames = { viewModel.openGames() },
+              onFactBottleTapped = { viewModel.onFactBottleTapped() },
+              onFactBottleExpired = { viewModel.onFactBottleExpired() },
+              onDismissFactPopup = { viewModel.dismissFactPopup() },
               onFishTapped = { viewModel.openFishDialog(it) },
               onWaterTapped = { viewModel.onWaterTapped() },
               onXpBarTapped = { viewModel.onXpBarTapped() },
               onCollectPoop = { viewModel.collectLuckyPoop(it) },
               onDecorDragged = { id, x -> viewModel.updateDecorPosition(id, x) },
+              onOxygenDragged = { x -> viewModel.updateOxygenPosition(x) },
               onExitPreview = { viewModel.exitPreview() },
               onBuyPreviewed = { viewModel.buyShopItem(it) },
+              onOpenMarketItems = { viewModel.openMarketItems() },
               onSayGoodbye = { viewModel.onSayGoodbye() },
+              onDismissSickDeathSummary = { viewModel.dismissSickDeathSummary() },
               onDismissMessage = { viewModel.clearMessage() },
             )
 
@@ -197,7 +225,9 @@ class MainActivity : ComponentActivity() {
                 playerState = uiState.playerState,
                 ownedItems = uiState.ownedItems,
                 effectiveNowMs = uiState.effectiveNowMs,
+                onFishPictureTapped = { viewModel.onFishPictureTapped() },
                 onDismiss = { viewModel.closeFishDialog() },
+                placedDecor = uiState.placedDecor,
               )
             }
 

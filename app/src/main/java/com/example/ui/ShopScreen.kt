@@ -142,6 +142,12 @@ fun ShopScreen(
   onPreview: (String) -> Unit,
   onBuyNewFish: (speciesId: String, colorVariant: Int, name: String) -> Unit,
   onReleaseFish: (fishId: Long) -> Unit,
+  onToggleDecorPlaced: (Long) -> Unit,
+  onSellItem: (String) -> Unit,
+  onSellDecor: (Long) -> Unit,
+  onSetFishMarketMode: (Boolean) -> Unit,
+  onSetMarketItemsTab: (Boolean) -> Unit,
+  onOpenMarketItems: () -> Unit,
   onBack: () -> Unit,
 ) {
   BackHandler(onBack = onBack)
@@ -151,7 +157,40 @@ fun ShopScreen(
 
   var pendingBuySpecies by remember { mutableStateOf<GameConfig.FishSpecies?>(null) }
   var pendingReleaseFish by remember { mutableStateOf<FishEntity?>(null) }
-  var showFishMarketMode by rememberSaveable { mutableStateOf(false) }
+  var pendingSellTarget by remember { mutableStateOf<SellTarget?>(null) }
+  val showFishMarketMode = uiState.shopFishMarketMode
+  val marketSubTabIsItems = uiState.shopMarketItemsTab
+  val marketUnlocked = MarketEngine.isMarketUnlocked(player)
+
+  val sellableTargets = remember(uiState.ownedItems, uiState.placedDecor, player, marketUnlocked) {
+    val standard = ShopEngine.sellableNonDecorItems(uiState.ownedItems)
+      .filter { (item, _) ->
+        marketUnlocked || ShopEngine.isSingleOwnedCategory(item.category)
+      }
+      .map { (item, owned) ->
+        SellTarget.Standard(
+          item = item,
+          ownedLevel = owned.level,
+          refundCoins = GameConfig.sellRefund(item, owned.level),
+          isEquipped = ShopEngine.equippedIdForCategory(player, item.category) == item.id,
+        )
+      }
+    val decor = if (marketUnlocked) {
+      uiState.placedDecor
+        .sortedWith(compareBy({ it.category }, { it.itemId }, { it.id }))
+        .mapNotNull { entity ->
+          val item = GameConfig.findShopItem(entity.itemId) ?: return@mapNotNull null
+          SellTarget.Decor(
+            entity = entity,
+            item = item,
+            refundCoins = GameConfig.sellRefund(item, ownedLevel = 1),
+          )
+        }
+    } else {
+      emptyList()
+    }
+    standard + decor
+  }
 
   Row(
     modifier = Modifier
@@ -223,9 +262,8 @@ fun ShopScreen(
             item {
               FishMarketToggleBar(
                 isMarketMode = showFishMarketMode,
-                marketUnlocked = MarketEngine.isMarketUnlocked(player),
                 fishCount = uiState.fishList.size,
-                onSelectMode = { showFishMarketMode = it },
+                onSelectMode = onSetFishMarketMode,
               )
             }
             if (!showFishMarketMode) {
@@ -245,7 +283,7 @@ fun ShopScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                   ) {
                     pair.forEach { species ->
-                      val check = MarketEngine.checkBuyFish(player, uiState.ownedItems, uiState.fishList.size, species.id)
+                      val check = MarketEngine.checkBuyFish(player, uiState.ownedItems, uiState.fishList.size, species.id, uiState.placedDecor)
                       FishShopGridCard(
                         species = species,
                         buyCheck = check,
@@ -258,32 +296,77 @@ fun ShopScreen(
                 }
               }
             } else {
-              if (!MarketEngine.isMarketUnlocked(player)) {
-                item {
-                  LockedTabCard(
-                    title = stringResource(R.string.market_locked_title),
-                    description = stringResource(R.string.market_locked_desc),
-                    levelNeeded = GameConfig.MARKET_UNLOCK_LEVEL,
-                    currentLevel = player.level,
-                  )
+              item {
+                MarketSubTabToggleBar(
+                  isItemsTab = marketSubTabIsItems,
+                  itemsCount = sellableTargets.size,
+                  fishMarketUnlocked = marketUnlocked,
+                  onSelectItemsTab = onSetMarketItemsTab,
+                )
+              }
+              if (!marketSubTabIsItems) {
+                if (!marketUnlocked) {
+                  item {
+                    LockedTabCard(
+                      title = stringResource(R.string.market_locked_title),
+                      description = stringResource(R.string.market_locked_desc),
+                      levelNeeded = GameConfig.MARKET_UNLOCK_LEVEL,
+                      currentLevel = player.level,
+                    )
+                  }
+                } else {
+                  items(uiState.fishList.chunked(2)) { pair ->
+                    Row(
+                      modifier = Modifier.fillMaxWidth(),
+                      horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                      pair.forEach { fish ->
+                        val check = MarketEngine.checkReleaseFish(player, uiState.fishList, fish, uiState.effectiveNowMs)
+                        MarketFishGridCard(
+                          fish = fish,
+                          effectiveNowMs = uiState.effectiveNowMs,
+                          releaseCheck = check,
+                          onReleaseClick = { pendingReleaseFish = fish },
+                          modifier = Modifier.weight(1f),
+                        )
+                      }
+                      if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                  }
                 }
               } else {
-                items(uiState.fishList.chunked(2)) { pair ->
-                  Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                  ) {
-                    pair.forEach { fish ->
-                      val check = MarketEngine.checkReleaseFish(player, uiState.fishList, fish, uiState.effectiveNowMs)
-                      MarketFishGridCard(
-                        fish = fish,
-                        effectiveNowMs = uiState.effectiveNowMs,
-                        releaseCheck = check,
-                        onReleaseClick = { pendingReleaseFish = fish },
-                        modifier = Modifier.weight(1f),
+                if (sellableTargets.isEmpty()) {
+                  item { MarketItemsEmptyCard(isEarlyMode = !marketUnlocked) }
+                } else {
+                  if (!marketUnlocked) {
+                    item {
+                      Text(
+                        text = stringResource(R.string.market_items_early_note),
+                        fontFamily = NunitoFont,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp,
+                        color = SeafoamCard,
+                        modifier = Modifier
+                          .fillMaxWidth()
+                          .background(DeepTealPanel.copy(alpha = 0.72f), RoundedCornerShape(10.dp))
+                          .padding(horizontal = 10.dp, vertical = 5.dp),
                       )
                     }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                  }
+                  items(sellableTargets.chunked(2)) { pair ->
+                    Row(
+                      modifier = Modifier.fillMaxWidth(),
+                      horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                      pair.forEach { target ->
+                        MarketItemGridCard(
+                          target = target,
+                          onSellClick = { pendingSellTarget = target },
+                          modifier = Modifier.weight(1f),
+                        )
+                      }
+                      if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
                   }
                 }
               }
@@ -321,20 +404,57 @@ fun ShopScreen(
             }
           }
 
-          GameConfig.ShopTab.OXYGEN -> shopItemGrid(GameConfig.OXYGEN_ITEMS, uiState, onBuy, onUpgrade, onEquip, onPreview)
-          GameConfig.ShopTab.FILTERS -> shopItemGrid(GameConfig.FILTER_ITEMS, uiState, onBuy, onUpgrade, onEquip, onPreview)
+          GameConfig.ShopTab.OXYGEN -> shopItemGrid(
+            items = GameConfig.OXYGEN_ITEMS,
+            uiState = uiState,
+            onBuy = onBuy,
+            onUpgrade = onUpgrade,
+            onEquip = onEquip,
+            onPreview = onPreview,
+            onOpenMarketItems = onOpenMarketItems,
+          )
+          GameConfig.ShopTab.FILTERS -> shopItemGrid(
+            items = GameConfig.FILTER_ITEMS,
+            uiState = uiState,
+            onBuy = onBuy,
+            onUpgrade = onUpgrade,
+            onEquip = onEquip,
+            onPreview = onPreview,
+            onOpenMarketItems = onOpenMarketItems,
+          )
           GameConfig.ShopTab.LIGHTS -> shopItemGrid(GameConfig.LIGHT_ITEMS, uiState, onBuy, onUpgrade, onEquip, onPreview)
           GameConfig.ShopTab.SAND -> shopItemGrid(GameConfig.SAND_ITEMS, uiState, onBuy, onUpgrade, onEquip, onPreview)
           GameConfig.ShopTab.PLANTS -> {
             item { DragHintBanner() }
+            item {
+              DecorOwnedStrip(
+                category = GameConfig.ShopCategory.PLANT,
+                ownedInstances = uiState.placedDecor.filter { it.category == GameConfig.ShopCategory.PLANT.name },
+                onTogglePlaced = onToggleDecorPlaced,
+              )
+            }
             shopItemGrid(GameConfig.PLANT_ITEMS, uiState, onBuy, onUpgrade, onEquip, onPreview)
           }
           GameConfig.ShopTab.DRIFTWOOD -> {
             item { DragHintBanner() }
+            item {
+              DecorOwnedStrip(
+                category = GameConfig.ShopCategory.DRIFTWOOD,
+                ownedInstances = uiState.placedDecor.filter { it.category == GameConfig.ShopCategory.DRIFTWOOD.name },
+                onTogglePlaced = onToggleDecorPlaced,
+              )
+            }
             shopItemGrid(GameConfig.DRIFTWOOD_ITEMS, uiState, onBuy, onUpgrade, onEquip, onPreview)
           }
           GameConfig.ShopTab.ROCKS -> {
             item { DragHintBanner() }
+            item {
+              DecorOwnedStrip(
+                category = GameConfig.ShopCategory.ROCK,
+                ownedInstances = uiState.placedDecor.filter { it.category == GameConfig.ShopCategory.ROCK.name },
+                onTogglePlaced = onToggleDecorPlaced,
+              )
+            }
             shopItemGrid(GameConfig.ROCK_ITEMS, uiState, onBuy, onUpgrade, onEquip, onPreview)
           }
         }
@@ -351,14 +471,13 @@ fun ShopScreen(
   }
 
   pendingBuySpecies?.let { species ->
-    val check = MarketEngine.checkBuyFish(player, uiState.ownedItems, uiState.fishList.size, species.id)
-    val requirements = MarketEngine.requirementsFor(species.id, player, uiState.ownedItems)
+    val check = MarketEngine.checkBuyFish(player, uiState.ownedItems, uiState.fishList.size, species.id, uiState.placedDecor)
+    val requirements = MarketEngine.requirementsFor(species.id, player, uiState.ownedItems, uiState.placedDecor)
     val statusReason = when (check) {
       MarketEngine.BuyFishCheck.Allowed -> null
       MarketEngine.BuyFishCheck.LockedByLevel -> "Level ${GameConfig.FISH_TAB_UNLOCK_LEVEL} needed"
       MarketEngine.BuyFishCheck.TankFull -> stringResource(R.string.fish_tank_full)
-      is MarketEngine.BuyFishCheck.RequirementsNotMet ->
-        if (check.unmet.any { it.comingSoon }) "Needs Phase 2 items" else "${check.unmet.size} req. needed"
+      is MarketEngine.BuyFishCheck.RequirementsNotMet -> "${check.unmet.size} req. needed"
       is MarketEngine.BuyFishCheck.NotEnoughCoins -> "Need ${check.price} coins"
     }
     FishDetailDialog(
@@ -378,11 +497,30 @@ fun ShopScreen(
   pendingReleaseFish?.let { fish ->
     ReleaseConfirmDialog(
       fish = fish,
+      effectiveNowMs = uiState.effectiveNowMs,
       onConfirm = {
         onReleaseFish(fish.id)
         pendingReleaseFish = null
       },
       onDismiss = { pendingReleaseFish = null },
+    )
+  }
+
+  pendingSellTarget?.let { target ->
+    val warnings = remember(target, uiState.ownedItems, uiState.placedDecor) {
+      ShopEngine.rareFishWarningsForSell(target.item.id, uiState.ownedItems, uiState.placedDecor)
+    }
+    SellItemConfirmDialog(
+      target = target,
+      warnings = warnings,
+      onConfirm = {
+        when (target) {
+          is SellTarget.Standard -> onSellItem(target.item.id)
+          is SellTarget.Decor -> onSellDecor(target.entity.id)
+        }
+        pendingSellTarget = null
+      },
+      onDismiss = { pendingSellTarget = null },
     )
   }
 }
@@ -394,6 +532,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.shopItemGrid(
   onUpgrade: (String) -> Unit,
   onEquip: (String) -> Unit,
   onPreview: (String) -> Unit,
+  onOpenMarketItems: () -> Unit = {},
 ) {
   val player = uiState.playerState
   items(items.chunked(2)) { pair ->
@@ -403,15 +542,32 @@ private fun androidx.compose.foundation.lazy.LazyListScope.shopItemGrid(
     ) {
       pair.forEach { item ->
         val isEquipped = ShopEngine.equippedIdForCategory(player, item.category) == item.id
+        val ownedCopiesCount = if (item.isDraggableDecor) {
+          uiState.placedDecor.count { it.itemId == item.id }
+        } else {
+          0
+        }
+        val categoryOwnedCount = if (item.isDraggableDecor) {
+          uiState.placedDecor.count { it.category == item.category.name }
+        } else {
+          0
+        }
+        val categoryLimit = GameConfig.maxDecorOwned(item.category)
+        val blockedBySingleLimit = ShopEngine.isSingleOwnedCategory(item.category) &&
+          ShopEngine.hasOtherOwnedInCategory(uiState.ownedItems, item.category, item.id)
         ShopItemGridCard(
           item = item,
           owned = uiState.ownedItems[item.id],
           isEquipped = isEquipped,
           coins = player.coins,
+          ownedCopiesCount = ownedCopiesCount,
+          atDecorCategoryLimit = item.isDraggableDecor && categoryOwnedCount >= categoryLimit,
+          blockedBySingleLimit = blockedBySingleLimit,
           onBuy = { onBuy(item.id) },
           onUpgrade = { onUpgrade(item.id) },
           onEquip = { onEquip(item.id) },
           onPreview = { onPreview(item.id) },
+          onOpenMarketItems = onOpenMarketItems,
           modifier = Modifier.weight(1f),
         )
       }
@@ -656,7 +812,6 @@ private fun DragHintBanner() {
 @Composable
 private fun FishMarketToggleBar(
   isMarketMode: Boolean,
-  marketUnlocked: Boolean,
   fishCount: Int,
   onSelectMode: (Boolean) -> Unit,
 ) {
@@ -695,14 +850,7 @@ private fun FishMarketToggleBar(
         .clickable { onSelectMode(true) }
         .testTag("fish_subtab_market"),
     ) {
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-      ) {
-        if (!marketUnlocked) {
-          Icon(Icons.Default.Lock, null, tint = SandMuted, modifier = Modifier.size(13.dp))
-          Spacer(Modifier.width(4.dp))
-        }
+      Box(contentAlignment = Alignment.Center) {
         Text(
           text = "Market",
           fontFamily = FredokaFont,
@@ -721,18 +869,24 @@ private fun ShopItemGridCard(
   owned: OwnedItemEntity?,
   isEquipped: Boolean,
   coins: Int,
+  ownedCopiesCount: Int = 0,
+  atDecorCategoryLimit: Boolean = false,
+  blockedBySingleLimit: Boolean = false,
   onBuy: () -> Unit,
   onUpgrade: () -> Unit,
   onEquip: () -> Unit,
   onPreview: () -> Unit,
+  onOpenMarketItems: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
-  val isOwned = owned != null
+  val isRepeatable = item.isDraggableDecor
+  val isOwned = !isRepeatable && owned != null
+  val hasAnyCopy = if (isRepeatable) ownedCopiesCount > 0 else isOwned
   val level = owned?.level ?: 1
   val upgradePrice = if (isOwned && item.isUpgradeable) GameConfig.upgradeCost(item, level) else null
   val borderColor = when {
     isEquipped -> KelpGreen
-    isOwned -> AquaPrimary
+    hasAnyCopy -> AquaPrimary
     else -> SeafoamStroke
   }
 
@@ -758,7 +912,19 @@ private fun ShopItemGridCard(
       contentAlignment = Alignment.Center,
     ) {
       SampleItemArtCanvas(itemId = item.id, contentDescription = item.name)
-      if (isOwned && item.isUpgradeable) {
+      if (isRepeatable && ownedCopiesCount > 0) {
+        Text(
+          text = "x$ownedCopiesCount",
+          fontFamily = FredokaFont,
+          fontWeight = FontWeight.Bold,
+          fontSize = 10.sp,
+          color = SeafoamTextDark,
+          modifier = Modifier
+            .align(Alignment.TopEnd)
+            .background(SunnyYellow, RoundedCornerShape(8.dp))
+            .padding(horizontal = 5.dp, vertical = 1.dp),
+        )
+      } else if (isOwned && item.isUpgradeable) {
         Text(
           text = stringResource(R.string.shop_level_chip, level),
           fontFamily = FredokaFont,
@@ -786,11 +952,7 @@ private fun ShopItemGridCard(
       textAlign = TextAlign.Center,
     )
 
-    val effectText = if (item.isDecor) {
-      "${GameConfig.effectLabel(item, level)} · +${item.luckyPoopBonus}"
-    } else {
-      GameConfig.effectLabel(item, level)
-    }
+    val effectText = GameConfig.effectLabel(item, level)
     Text(
       text = effectText,
       fontFamily = NunitoFont,
@@ -806,16 +968,40 @@ private fun ShopItemGridCard(
 
     // Price or Next Upgrade hint
     if (!isOwned) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-        CoinArt(modifier = Modifier.size(15.dp))
-        Spacer(Modifier.width(3.dp))
+      if (isRepeatable && atDecorCategoryLimit) {
         Text(
-          text = "${item.price}",
+          text = stringResource(R.string.decor_limit_reached),
           fontFamily = FredokaFont,
           fontWeight = FontWeight.Bold,
-          fontSize = 12.sp,
-          color = DeepTealStroke,
+          fontSize = 9.5.sp,
+          color = CoralShadow,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          textAlign = TextAlign.Center,
         )
+      } else if (blockedBySingleLimit) {
+        Text(
+          text = stringResource(R.string.single_equip_limit_reached),
+          fontFamily = FredokaFont,
+          fontWeight = FontWeight.Bold,
+          fontSize = 9.5.sp,
+          color = CoralShadow,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+          textAlign = TextAlign.Center,
+        )
+      } else {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+          CoinArt(modifier = Modifier.size(15.dp))
+          Spacer(Modifier.width(3.dp))
+          Text(
+            text = "${item.price}",
+            fontFamily = FredokaFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp,
+            color = DeepTealStroke,
+          )
+        }
       }
     } else if (upgradePrice != null) {
       Text(
@@ -856,15 +1042,39 @@ private fun ShopItemGridCard(
             Icon(Icons.Default.Visibility, stringResource(R.string.shop_preview), tint = DeepTealPanel, modifier = Modifier.size(20.dp))
           }
         }
-        Button(
-          onClick = onBuy,
-          enabled = coins >= item.price,
-          colors = ButtonDefaults.buttonColors(containerColor = CoralMain, contentColor = CoralOnMain),
-          shape = RoundedCornerShape(12.dp),
-          contentPadding = PaddingValues(horizontal = 4.dp),
-          modifier = Modifier.weight(1f).height(48.dp).testTag("buy_${item.id}"),
-        ) {
-          Text(stringResource(R.string.shop_buy), fontFamily = FredokaFont, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+        if (blockedBySingleLimit) {
+          Button(
+            onClick = onOpenMarketItems,
+            colors = ButtonDefaults.buttonColors(containerColor = SunnyYellow, contentColor = SeafoamTextDark),
+            shape = RoundedCornerShape(12.dp),
+            contentPadding = PaddingValues(horizontal = 4.dp),
+            modifier = Modifier.weight(1f).height(48.dp).testTag("go_market_${item.id}"),
+          ) {
+            Text(
+              text = stringResource(R.string.go_to_market_button),
+              fontFamily = FredokaFont,
+              fontWeight = FontWeight.Bold,
+              fontSize = 12.5.sp,
+              maxLines = 1,
+            )
+          }
+        } else {
+          Button(
+            onClick = onBuy,
+            enabled = coins >= item.price && !atDecorCategoryLimit,
+            colors = ButtonDefaults.buttonColors(containerColor = CoralMain, contentColor = CoralOnMain),
+            shape = RoundedCornerShape(12.dp),
+            contentPadding = PaddingValues(horizontal = 4.dp),
+            modifier = Modifier.weight(1f).height(48.dp).testTag("buy_${item.id}"),
+          ) {
+            Text(
+              text = if (isRepeatable && ownedCopiesCount > 0) "Buy +" else stringResource(R.string.shop_buy),
+              fontFamily = FredokaFont,
+              fontWeight = FontWeight.Bold,
+              fontSize = 13.sp,
+              maxLines = 1,
+            )
+          }
         }
       }
     } else {
@@ -934,6 +1144,7 @@ private fun FoodGridCard(
   modifier: Modifier = Modifier,
 ) {
   val isPellets = item.id == GameConfig.FOOD_PELLETS_ID
+  val isMedicine = item.id == GameConfig.MEDICINE_ID
   val portions = if (isPellets) -1 else (owned?.quantity ?: 0)
   val borderColor = if (isSelected) KelpGreen else SeafoamStroke
 
@@ -994,7 +1205,13 @@ private fun FoodGridCard(
       Row(verticalAlignment = Alignment.CenterVertically) {
         CoinArt(modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(3.dp))
-        Text("${item.price} / 10x", fontFamily = FredokaFont, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = DeepTealStroke)
+        Text(
+          text = if (isMedicine) "${item.price} / 1 dose" else "${item.price} / 10x",
+          fontFamily = FredokaFont,
+          fontWeight = FontWeight.Bold,
+          fontSize = 11.sp,
+          color = DeepTealStroke,
+        )
       }
     } else {
       Text("Free", fontFamily = FredokaFont, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = KelpGreen)
@@ -1153,7 +1370,7 @@ private fun MarketFishGridCard(
   val sprites = remember(fish.speciesId, fish.colorVariant) { FishSprites.get(fish.speciesId, fish.colorVariant) }
   val variant = remember(fish.speciesId, fish.colorVariant) { FishColorMorph.variantMeta(fish.speciesId, fish.colorVariant) }
   val daysOwned = remember(fish.addedAtEpochMs, effectiveNowMs) { CareEngine.daysInTank(fish.addedAtEpochMs, effectiveNowMs) }
-  val refund = GameConfig.fishReleasePrice(fish.speciesId)
+  val refund = GameConfig.fishSellPrice(fish.speciesId, daysOwned)
 
   Column(
     modifier = modifier
@@ -1187,6 +1404,18 @@ private fun MarketFishGridCard(
       fontSize = 10.sp,
       color = DeepTealPanel.copy(alpha = 0.8f),
     )
+    Spacer(Modifier.height(3.dp))
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+      CoinArt(modifier = Modifier.size(14.dp))
+      Spacer(Modifier.width(3.dp))
+      Text(
+        text = "$refund coins",
+        fontFamily = FredokaFont,
+        fontWeight = FontWeight.Bold,
+        fontSize = 12.sp,
+        color = DeepTealStroke,
+      )
+    }
     Spacer(Modifier.height(5.dp))
     when (releaseCheck) {
       is MarketEngine.ReleaseCheck.Allowed -> Button(
@@ -1246,11 +1475,13 @@ private fun LockedTabCard(
 @Composable
 private fun ReleaseConfirmDialog(
   fish: FishEntity,
+  effectiveNowMs: Long,
   onConfirm: () -> Unit,
   onDismiss: () -> Unit,
 ) {
   val species = remember(fish.speciesId) { GameConfig.findSpecies(fish.speciesId) }
-  val refund = GameConfig.fishReleasePrice(fish.speciesId)
+  val daysOwned = remember(fish.addedAtEpochMs, effectiveNowMs) { CareEngine.daysInTank(fish.addedAtEpochMs, effectiveNowMs) }
+  val refund = GameConfig.fishSellPrice(fish.speciesId, daysOwned)
 
   Dialog(
     onDismissRequest = onDismiss,

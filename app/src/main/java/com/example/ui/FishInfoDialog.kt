@@ -23,11 +23,14 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +44,7 @@ import com.example.game.GameConfig
 import com.example.game.PersonalityEngine
 import com.example.game.data.FishEntity
 import com.example.game.data.OwnedItemEntity
+import com.example.game.data.PlacedDecorEntity
 import com.example.game.data.PlayerStateEntity
 import androidx.compose.foundation.shape.CircleShape
 import com.example.game.sprites.FishColorMorph
@@ -57,27 +61,31 @@ import com.example.ui.theme.TankPanelDark
 import com.example.ui.theme.TankPanelElevated
 import kotlin.math.roundToInt
 
-@Composable
+@androidx.compose.runtime.Composable
 fun FishInfoDialog(
   fish: FishEntity,
   playerState: PlayerStateEntity,
   ownedItems: Map<String, OwnedItemEntity>,
   effectiveNowMs: Long,
   onDismiss: () -> Unit,
+  placedDecor: List<PlacedDecorEntity> = emptyList(),
+  onFishPictureTapped: () -> Unit = {},
 ) {
+  val currentOnFishPicTapped by rememberUpdatedState(onFishPictureTapped)
   val species = remember(fish.speciesId) { GameConfig.findSpecies(fish.speciesId) }
   val sprites = remember(fish.speciesId, fish.colorVariant) { FishSprites.get(fish.speciesId, fish.colorVariant) }
   val variant = remember(fish.speciesId, fish.colorVariant) { FishColorMorph.variantMeta(fish.speciesId, fish.colorVariant) }
   val personality = remember(fish.speciesId) { PersonalityEngine.personalityFor(fish.speciesId) }
-  val breakdown = remember(fish.speciesId, playerState, ownedItems) {
-    PersonalityEngine.moodBreakdown(playerState, ownedItems, fish.speciesId)
+  val breakdown = remember(fish.speciesId, playerState, ownedItems, placedDecor) {
+    PersonalityEngine.moodBreakdown(playerState, ownedItems, fish.speciesId, placedDecor)
   }
   val days = remember(fish.addedAtEpochMs, effectiveNowMs) {
     CareEngine.daysInTank(fish.addedAtEpochMs, effectiveNowMs)
   }
   val moodValue = breakdown.totalMood.roundToInt()
-  val isSick = breakdown.isSickAndSlow
-  val isBright = breakdown.isBrightAndLively
+  val isTrulySick = fish.isSick
+  val isSick = isTrulySick || breakdown.isSickAndSlow
+  val isBright = !isTrulySick && breakdown.isBrightAndLively
 
   Dialog(
     onDismissRequest = onDismiss,
@@ -87,7 +95,11 @@ fun FishInfoDialog(
     PixelPanel(
       modifier = Modifier.fillMaxWidth(),
       backgroundColor = TankPanelDark,
-      borderColor = if (isBright) CoinGold else AquaPrimary,
+      borderColor = when {
+        isTrulySick -> SickCoral
+        isBright -> CoinGold
+        else -> AquaPrimary
+      },
       borderWidth = 2.5.dp,
       contentPadding = 16.dp,
     ) {
@@ -105,7 +117,18 @@ fun FishInfoDialog(
             modifier = Modifier
               .size(width = 104.dp, height = 70.dp)
               .background(TankPanelElevated, RoundedCornerShape(10.dp))
-              .border(1.5.dp, if (isBright) CoinGold.copy(alpha = 0.85f) else TankBorderHighlight, RoundedCornerShape(10.dp)),
+              .border(
+                1.5.dp,
+                when {
+                  isTrulySick -> SickCoral
+                  isBright -> CoinGold.copy(alpha = 0.85f)
+                  else -> TankBorderHighlight
+                },
+                RoundedCornerShape(10.dp),
+              )
+              .pointerInput(Unit) {
+                detectTapGestures { currentOnFishPicTapped() }
+              },
             contentAlignment = Alignment.Center,
           ) {
             PixelSprite(
@@ -205,6 +228,39 @@ fun FishInfoDialog(
             style = MaterialTheme.typography.labelMedium,
             color = moodColor,
           )
+        }
+
+        if (isTrulySick) {
+          Spacer(Modifier.height(8.dp))
+          val remainingMs = if (fish.sickSeenAtEpochMs > 0L) {
+            (GameConfig.SICK_DEATH_UNTREATED_MS - (effectiveNowMs - fish.sickSeenAtEpochMs)).coerceAtLeast(0L)
+          } else {
+            GameConfig.SICK_DEATH_UNTREATED_MS
+          }
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .background(SickCoral.copy(alpha = 0.22f), RoundedCornerShape(8.dp))
+              .border(1.2.dp, SickCoral, RoundedCornerShape(8.dp))
+              .padding(horizontal = 12.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = stringResource(R.string.fish_sick_warning),
+              style = MaterialTheme.typography.labelMedium,
+              fontWeight = FontWeight.Bold,
+              color = SickCoral,
+              modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+              text = CareEngine.formatShortDuration(remainingMs),
+              style = MaterialTheme.typography.labelMedium,
+              fontWeight = FontWeight.Bold,
+              color = SandCream,
+            )
+          }
         }
 
         Spacer(Modifier.height(10.dp))
@@ -314,7 +370,7 @@ fun FishInfoDialog(
   }
 }
 
-@Composable
+@androidx.compose.runtime.Composable
 private fun PreferenceRow(
   text: String,
   badgeText: String?,

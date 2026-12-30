@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -44,6 +45,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.R
+import com.example.game.FactBottleState
 import com.example.game.FishReaction
 import com.example.game.GameConfig
 import com.example.game.LuckyPoopItem
@@ -55,8 +57,10 @@ import com.example.ui.art.SampleArtRegistry
 import com.example.ui.art.drawBackdropById
 import com.example.ui.art.drawBlackSandTankBed
 import com.example.ui.art.drawFallingFoodParticle
+import com.example.ui.art.drawGoldenSandTankBed
 import com.example.ui.art.drawLuckyPoopArt
-import com.example.ui.art.drawRainbowSandTankBed
+import com.example.ui.art.drawMessageBottleArt
+import com.example.ui.art.drawPinkCoralSandTankBed
 import com.example.ui.art.drawReactionBubble
 import com.example.ui.art.drawSampleItemInRect
 import com.example.ui.art.drawStarSparkle
@@ -68,6 +72,15 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
 
+/** Individual placeable plant/driftwood/rock piece rendered in the tank. */
+data class PlacedDecorItem(
+  val instanceId: Long,
+  val itemId: String,
+  val category: GameConfig.ShopCategory,
+  val posX: Float,
+  val isPreview: Boolean = false,
+)
+
 /** Resolved visual items displayed in the tank (merges equipped items with optional preview override). */
 data class TankVisualLoadout(
   val backdropId: String? = null,
@@ -75,12 +88,7 @@ data class TankVisualLoadout(
   val filterId: String? = null,
   val lightId: String? = null,
   val sandId: String? = null,
-  val plantId: String? = null,
-  val plantPosX: Float = 165f,
-  val driftwoodId: String? = null,
-  val driftwoodPosX: Float = 330f,
-  val rockId: String? = null,
-  val rockPosX: Float = 485f,
+  val placedDecor: List<PlacedDecorItem> = emptyList(),
   val isPreviewMode: Boolean = false,
 )
 
@@ -175,12 +183,21 @@ fun TankCanvas(
   onFishTapped: (FishEntity) -> Unit,
   onWaterTapped: () -> Unit = {},
   onLuckyPoopTapped: (Long) -> Unit,
-  onDecorDragged: (itemId: String, newPosX: Float) -> Unit,
+  onDecorDragged: (instanceId: Long, newPosX: Float) -> Unit,
   contentDescriptionText: String,
   modifier: Modifier = Modifier,
   topOverlayBottomPx: Float = 0f,
+  coinBadgeBottomPx: Float = 0f,
+  rightInsetPx: Float = 0f,
+  blockedLeftRectPx: Rect? = null,
+  oxygenPosX: Float = GameConfig.DEFAULT_OXYGEN_POS_X,
+  onOxygenDragged: (newPosX: Float) -> Unit = {},
+  activeFactBottle: FactBottleState? = null,
+  onFactBottleTapped: () -> Unit = {},
+  onFactBottleExpired: () -> Unit = {},
   isAllDead: Boolean = false,
   fishGrowthScales: Map<Long, Float> = emptyMap(),
+  sickFishIds: Set<Long> = emptySet(),
 ) {
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
@@ -195,11 +212,24 @@ fun TankCanvas(
   val currentIsSick by rememberUpdatedState(isSick)
   val currentIsAllDead by rememberUpdatedState(isAllDead)
   val currentGrowthScales by rememberUpdatedState(fishGrowthScales)
+  val currentSickFishIds by rememberUpdatedState(sickFishIds)
   val currentLoadout by rememberUpdatedState(loadout)
   val currentShowLabels by rememberUpdatedState(showFishLabels)
   val currentTopOverlayBottomPx by rememberUpdatedState(topOverlayBottomPx)
+  val currentCoinBadgeBottomPx by rememberUpdatedState(coinBadgeBottomPx)
+  val currentRightInsetPx by rememberUpdatedState(rightInsetPx)
+  val currentBlockedLeftPx by rememberUpdatedState(blockedLeftRectPx)
+  val currentOxygenPosX by rememberUpdatedState(oxygenPosX)
+  val currentOnOxygenDragged by rememberUpdatedState(onOxygenDragged)
+  val currentActiveBottle by rememberUpdatedState(activeFactBottle)
+  val currentOnFactBottleTapped by rememberUpdatedState(onFactBottleTapped)
+  val currentOnFactBottleExpired by rememberUpdatedState(onFactBottleExpired)
   var canvasWidthPx by remember { mutableFloatStateOf(GameConfig.BASE_WIDTH.toFloat()) }
   var canvasHeightPx by remember { mutableFloatStateOf(GameConfig.BASE_HEIGHT.toFloat()) }
+  var bottleElapsedSec by remember { mutableFloatStateOf(0f) }
+  var bottleLastId by remember { mutableLongStateOf(-1L) }
+  var bottleXVirtual by remember { mutableFloatStateOf(-100f) }
+  var bottleYVirtual by remember { mutableFloatStateOf(160f) }
 
   val bodyTypeface = remember(context) {
     ResourcesCompat.getFont(context, R.font.nunito) ?: Typeface.DEFAULT_BOLD
@@ -260,7 +290,7 @@ fun TankCanvas(
     }
   }
 
-  val oxygenAnchorX = 562f
+  var lastBubbleOxygenX by remember { mutableFloatStateOf(oxygenPosX) }
   val bubbles = remember {
     mutableStateListOf<BubbleParticle>().apply {
       repeat(18) { i ->
@@ -278,7 +308,7 @@ fun TankCanvas(
       repeat(14) { i ->
         add(
           BubbleParticle(
-            x = oxygenAnchorX + (Random.nextFloat() - 0.5f) * 28f,
+            x = oxygenPosX + (Random.nextFloat() - 0.5f) * 28f,
             y = GameConfig.TANK_WATER_TOP_Y + Random.nextFloat() * (GameConfig.TANK_FLOOR_Y - GameConfig.TANK_WATER_TOP_Y),
             speedY = 38f + Random.nextFloat() * 28f,
             swaySeed = i * 0.6f,
@@ -287,6 +317,15 @@ fun TankCanvas(
           ),
         )
       }
+    }
+  }
+  LaunchedEffect(oxygenPosX) {
+    val delta = oxygenPosX - lastBubbleOxygenX
+    if (abs(delta) > 0.01f) {
+      bubbles.forEach { b ->
+        if (b.fromOxygen) b.x += delta
+      }
+      lastBubbleOxygenX = oxygenPosX
     }
   }
 
@@ -314,10 +353,13 @@ fun TankCanvas(
             "brine_shrimp" -> 21f
             "bloodworms" -> 24f
             "gourmet_mix" -> 21f
+            "daphnia" -> 19f
+            "royal_feast" -> 20f
+            "medicine" -> 24f
             else -> 30f
           }
           repeat(16) { idx ->
-            val maxLife = if (event.foodId == "flakes") 5.2f else 4.2f
+            val maxLife = if (event.foodId == "flakes" || event.foodId == "daphnia") 5.2f else 4.2f
             particles.add(
               EffectParticle(
                 x = 120f + Random.nextFloat() * (GameConfig.BASE_WIDTH - 240f),
@@ -378,7 +420,8 @@ fun TankCanvas(
 
   var animTimeMs by remember { mutableLongStateOf(0L) }
   var frameClock by remember { mutableFloatStateOf(0f) }
-  var draggingDecorId by remember { mutableStateOf<String?>(null) }
+  var draggingDecorInstanceId by remember { mutableStateOf<Long?>(null) }
+  var draggingOxygen by remember { mutableStateOf(false) }
 
   LaunchedEffect(lifecycleOwner) {
     lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -392,7 +435,8 @@ fun TankCanvas(
           frameClock += dt
           animTimeMs = (frameClock * 1000f).toLong()
 
-          val sxNow = (canvasWidthPx / GameConfig.BASE_WIDTH.toFloat()).coerceAtLeast(0.1f)
+          val visibleWidthPxNow = (canvasWidthPx - currentRightInsetPx).coerceAtLeast(1f)
+          val sxNow = (visibleWidthPxNow / GameConfig.BASE_WIDTH.toFloat()).coerceAtLeast(0.1f)
           val syNow = (canvasHeightPx / GameConfig.BASE_HEIGHT.toFloat()).coerceAtLeast(0.1f)
           val unitNow = minOf(sxNow, syNow)
           val waterTopPxNow = GameConfig.TANK_WATER_TOP_Y * syNow
@@ -417,15 +461,49 @@ fun TankCanvas(
           val lightBottomPxNow = lightTopPxNow + lightHeightPxNow
           val labelClearancePx = if (currentShowLabels) 12f * densityPx else 4f * densityPx
 
+          val blockedV = currentBlockedLeftPx?.let { r ->
+            Rect(
+              left = (r.left / sxNow) - 6f,
+              top = (r.top / syNow) - 6f,
+              right = (r.right / sxNow) + 10f,
+              bottom = (r.bottom / syNow) + 8f,
+            )
+          }
+
+          val activeBottleNow = currentActiveBottle
+          if (activeBottleNow != null) {
+            if (activeBottleNow.id != bottleLastId) {
+              bottleLastId = activeBottleNow.id
+              bottleElapsedSec = 0f
+            }
+            bottleElapsedSec += dt
+            val progress = bottleElapsedSec / GameConfig.FACT_BOTTLE_TRAVEL_DURATION_SEC
+            if (progress >= 1f) {
+              bottleLastId = -1L
+              bottleElapsedSec = 0f
+              currentOnFactBottleExpired()
+            } else {
+              val startX = if (activeBottleNow.fromLeft) -36f else GameConfig.BASE_WIDTH + 36f
+              val endX = if (activeBottleNow.fromLeft) GameConfig.BASE_WIDTH + 36f else -36f
+              bottleXVirtual = startX + (endX - startX) * progress
+              val minSafeY = ((lightBottomPxNow + 24f * densityPx) / syNow).coerceAtLeast(GameConfig.TANK_WATER_TOP_Y + 58f)
+              val maxSafeY = (GameConfig.TANK_FLOOR_Y - 76f).coerceAtLeast(minSafeY + 12f)
+              bottleYVirtual = activeBottleNow.yVirtual.coerceIn(minSafeY, maxSafeY)
+            }
+          } else {
+            bottleLastId = -1L
+            bottleElapsedSec = 0f
+          }
+
           activeFoods.clear()
           for (i in particles.indices) {
             val p = particles[i]
-            if (p.kind == EffectParticle.Kind.PELLET && !p.eaten) activeFoods.add(p)
+            if (p.kind == EffectParticle.Kind.PELLET && !p.eaten && p.foodId != GameConfig.MEDICINE_ID) activeFoods.add(p)
           }
           decorXs.clear()
-          if (currentLoadout.plantId != null) decorXs.add(currentLoadout.plantPosX)
-          if (currentLoadout.driftwoodId != null) decorXs.add(currentLoadout.driftwoodPosX)
-          if (currentLoadout.rockId != null) decorXs.add(currentLoadout.rockPosX)
+          currentLoadout.placedDecor.forEach { d ->
+            decorXs.add(d.posX.coerceIn(GameConfig.DECOR_MIN_X, GameConfig.DECOR_MAX_X))
+          }
 
         swimStates.forEach { fish ->
           if (fish.reactionTimer > 0f) {
@@ -437,9 +515,11 @@ fun TankCanvas(
           }
 
           val mood = currentFishMoods[fish.fishId] ?: if (currentIsSick) 20.0 else 60.0
-          val isFishSick = mood < GameConfig.SICK_HAPPINESS_THRESHOLD
-          val isFishBright = mood >= GameConfig.BRIGHT_MOOD_THRESHOLD
+          val isTrulySick = fish.fishId in currentSickFishIds
+          val isFishSick = isTrulySick || mood < GameConfig.SICK_HAPPINESS_THRESHOLD
+          val isFishBright = !isTrulySick && mood >= GameConfig.BRIGHT_MOOD_THRESHOLD
           val moodSpeedFactor = when {
+            isTrulySick -> 0.36f
             isFishSick -> 0.42f
             isFishBright -> 1.18f
             else -> 1f
@@ -543,6 +623,28 @@ fun TankCanvas(
             }
           }
 
+          // Keep fish targets and bodies out of the upper-left Camera/Games buttons area
+          if (blockedV != null) {
+            val targetHits = (fish.targetX - ownHalfWV) < blockedV.right &&
+              (fish.targetY + 18f) > blockedV.top &&
+              (fish.targetY - 18f) < blockedV.bottom
+            if (targetHits) {
+              fish.targetX = (blockedV.right + ownHalfWV + 12f).coerceIn(minXVirtual, maxXVirtual)
+            }
+            val bodyHits = (fish.x - ownHalfWV) < blockedV.right &&
+              (fish.y + 16f) > blockedV.top &&
+              (fish.y - 16f) < blockedV.bottom
+            if (bodyHits) {
+              val pushRight = ((blockedV.right + ownHalfWV + 8f) - fish.x).coerceAtLeast(0f)
+              val pushDown = ((blockedV.bottom + 20f) - fish.y).coerceAtLeast(0f)
+              if (pushDown < pushRight && (fish.y + pushDown) <= ownMaxY) {
+                fish.y = (fish.y + pushDown.coerceAtMost(dt * 95f)).coerceIn(ownMinY, ownMaxY)
+              } else {
+                fish.x = (fish.x + pushRight.coerceAtMost(dt * 95f)).coerceIn(minXVirtual, maxXVirtual)
+              }
+            }
+          }
+
           // Smooth organic turning & banking pitch
           val desiredScaleX = if (fish.facingRight) 1f else -1f
           val turnBlend = (dt * 6.5f).coerceIn(0f, 1f)
@@ -551,12 +653,19 @@ fun TankCanvas(
           fish.tiltDegrees += (targetTilt - fish.tiltDegrees) * tiltBlend
         }
 
+        val activeOxyIdNow = currentLoadout.oxygenId
+        val effectiveOxyXNow = if (activeOxyIdNow != null) {
+          val (minV, maxV) = oxygenBoundsVirtual(activeOxyIdNow, visibleWidthPxNow, sxNow, unitNow)
+          currentOxygenPosX.coerceIn(minV, maxV)
+        } else {
+          currentOxygenPosX
+        }
         bubbles.forEach { b ->
           b.y -= b.speedY * dt
           if (b.y < GameConfig.TANK_WATER_TOP_Y + 4f) {
             b.y = GameConfig.TANK_FLOOR_Y - if (b.fromOxygen) 24f else 4f
             b.x = if (b.fromOxygen) {
-              oxygenAnchorX + (Random.nextFloat() - 0.5f) * 28f
+              effectiveOxyXNow + (Random.nextFloat() - 0.5f) * 28f
             } else {
               40f + Random.nextFloat() * (GameConfig.BASE_WIDTH - 80f)
             }
@@ -583,6 +692,8 @@ fun TankCanvas(
                 "brine_shrimp" -> sin(frameClock * 5.2f + p.seed) * 14f
                 "bloodworms" -> sin(frameClock * 6.0f + p.seed) * 8f
                 "gourmet_mix" -> sin(frameClock * 3.8f + p.seed) * (if (p.seed % 4 == 1) 22f else 10f)
+                "daphnia" -> sin(frameClock * 5.6f + p.seed) * 16f
+                "royal_feast" -> sin(frameClock * 4.0f + p.seed) * (if (p.seed % 5 == 1) 22f else 12f)
                 else -> 0f
               }
             } else {
@@ -618,12 +729,18 @@ fun TankCanvas(
       .pointerInput(Unit) {
         detectTapGestures { tapOffset ->
           if (currentIsAllDead) return@detectTapGestures
-          val sx = size.width / GameConfig.BASE_WIDTH.toFloat()
+          val visibleW = (size.width - currentRightInsetPx).coerceAtLeast(1f)
+          if (tapOffset.x > visibleW) return@detectTapGestures
+          val sx = visibleW / GameConfig.BASE_WIDTH.toFloat()
           val sy = size.height / GameConfig.BASE_HEIGHT.toFloat()
           val vx = tapOffset.x / sx
           val vy = tapOffset.y / sy
 
           if (!currentLoadout.isPreviewMode) {
+            if (currentActiveBottle != null && abs(vx - bottleXVirtual) <= 42f && abs(vy - bottleYVirtual) <= 44f) {
+              currentOnFactBottleTapped()
+              return@detectTapGestures
+            }
             val hitPoop = currentLuckyPoops.lastOrNull { poop ->
               abs(vx - poop.posX) <= 32f && abs(vy - poop.posY) <= 32f
             }
@@ -654,46 +771,82 @@ fun TankCanvas(
           }
         }
       }
-      // Horizontal drag along bottom to reposition plants, driftwood & rocks
+      // Horizontal drag along bottom to reposition plants, driftwood, rocks & active oxygen device
       .pointerInput(Unit) {
         detectHorizontalDragGestures(
           onDragStart = { start ->
             if (currentLoadout.isPreviewMode) return@detectHorizontalDragGestures
-            val sx = size.width / GameConfig.BASE_WIDTH.toFloat()
+            val visibleW = (size.width - currentRightInsetPx).coerceAtLeast(1f)
+            if (start.x > visibleW) return@detectHorizontalDragGestures
+            val sx = visibleW / GameConfig.BASE_WIDTH.toFloat()
             val sy = size.height / GameConfig.BASE_HEIGHT.toFloat()
+            val unit = minOf(sx, sy)
             val vx = start.x / sx
             val vy = start.y / sy
             if (vy in (GameConfig.TANK_FLOOR_Y - 76f)..(GameConfig.TANK_FLOOR_Y + 40f)) {
-              val candidates = buildList {
-                currentLoadout.rockId?.let { add(it to currentLoadout.rockPosX) }
-                currentLoadout.driftwoodId?.let { add(it to currentLoadout.driftwoodPosX) }
-                currentLoadout.plantId?.let { add(it to currentLoadout.plantPosX) }
+              val nearestDecor = currentLoadout.placedDecor
+                .filter { !it.isPreview && abs(it.posX - vx) <= 56f }
+                .minByOrNull { abs(it.posX - vx) }
+              val decorDist = nearestDecor?.let { abs(it.posX - vx) } ?: Float.MAX_VALUE
+
+              val oxyId = currentLoadout.oxygenId
+              val oxyDist = if (oxyId != null) {
+                val (minOxyV, maxOxyV) = oxygenBoundsVirtual(oxyId, visibleW, sx, unit)
+                val clampedOxyX = currentOxygenPosX.coerceIn(minOxyV, maxOxyV)
+                val halfWV = oxygenHalfWidthVirtual(oxyId, sx, unit)
+                val d = abs(clampedOxyX - vx)
+                if (d <= maxOf(48f, halfWV + 16f)) d else Float.MAX_VALUE
+              } else {
+                Float.MAX_VALUE
               }
-              draggingDecorId = candidates
-                .filter { abs(it.second - vx) <= 56f }
-                .minByOrNull { abs(it.second - vx) }
-                ?.first
+
+              if (oxyDist < decorDist && oxyDist < Float.MAX_VALUE) {
+                draggingOxygen = true
+                draggingDecorInstanceId = null
+              } else {
+                draggingOxygen = false
+                draggingDecorInstanceId = nearestDecor?.instanceId
+              }
             }
           },
           onHorizontalDrag = { change, dragAmount ->
-            val activeId = draggingDecorId ?: return@detectHorizontalDragGestures
-            change.consume()
-            val sx = size.width / GameConfig.BASE_WIDTH.toFloat()
+            val visibleW = (size.width - currentRightInsetPx).coerceAtLeast(1f)
+            val sx = visibleW / GameConfig.BASE_WIDTH.toFloat()
+            val sy = size.height / GameConfig.BASE_HEIGHT.toFloat()
+            val unit = minOf(sx, sy)
             val deltaV = dragAmount / sx
-            val oldX = when (activeId) {
-              currentLoadout.plantId -> currentLoadout.plantPosX
-              currentLoadout.driftwoodId -> currentLoadout.driftwoodPosX
-              currentLoadout.rockId -> currentLoadout.rockPosX
-              else -> 320f
+            if (draggingOxygen) {
+              val oxyId = currentLoadout.oxygenId ?: return@detectHorizontalDragGestures
+              change.consume()
+              val (minOxyV, maxOxyV) = oxygenBoundsVirtual(oxyId, visibleW, sx, unit)
+              val clampedOld = currentOxygenPosX.coerceIn(minOxyV, maxOxyV)
+              val newX = (clampedOld + deltaV).coerceIn(minOxyV, maxOxyV)
+              val appliedDelta = newX - clampedOld
+              if (abs(appliedDelta) > 0.001f) {
+                bubbles.forEach { b -> if (b.fromOxygen) b.x += appliedDelta }
+                lastBubbleOxygenX = newX
+              }
+              currentOnOxygenDragged(newX)
+              return@detectHorizontalDragGestures
             }
-            currentOnDecorDragged(activeId, oldX + deltaV)
+            val activeId = draggingDecorInstanceId ?: return@detectHorizontalDragGestures
+            change.consume()
+            val oldX = currentLoadout.placedDecor.firstOrNull { it.instanceId == activeId }?.posX ?: 320f
+            currentOnDecorDragged(activeId, (oldX + deltaV).coerceIn(GameConfig.DECOR_MIN_X, GameConfig.DECOR_MAX_X))
           },
-          onDragEnd = { draggingDecorId = null },
-          onDragCancel = { draggingDecorId = null },
+          onDragEnd = {
+            draggingDecorInstanceId = null
+            draggingOxygen = false
+          },
+          onDragCancel = {
+            draggingDecorInstanceId = null
+            draggingOxygen = false
+          },
         )
       },
   ) {
-    val sx = size.width / GameConfig.BASE_WIDTH.toFloat()
+    val visibleW = (size.width - rightInsetPx).coerceAtLeast(1f)
+    val sx = visibleW / GameConfig.BASE_WIDTH.toFloat()
     val sy = size.height / GameConfig.BASE_HEIGHT.toFloat()
     val unit = minOf(sx, sy)
     val waterTopY = GameConfig.TANK_WATER_TOP_Y * sy
@@ -773,9 +926,9 @@ fun TankCanvas(
     loadout.lightId?.let { lightId ->
       val aspect = SampleArtRegistry.aspectRatio(lightId)
       val targetW = if (lightId == "led_strip") {
-        (132f * unit).coerceIn(84f, size.width * 0.62f)
+        (132f * unit).coerceIn(84f, visibleW * 0.62f)
       } else {
-        (120f * unit).coerceIn(74f, size.width * 0.56f)
+        (120f * unit).coerceIn(74f, visibleW * 0.56f)
       }
       val lw = targetW.roundToInt()
       val lh = if (lightId == "led_strip") {
@@ -783,7 +936,7 @@ fun TankCanvas(
       } else {
         (targetW / aspect).coerceIn(22f, 44f * densityPx).roundToInt()
       }
-      val lightLeft = ((size.width - lw) / 2f).roundToInt()
+      val lightLeft = ((visibleW - lw) / 2f).roundToInt()
       val lightTop = lightAnchorTopPx.roundToInt()
       val lightBottom = (lightTop + lh).toFloat()
 
@@ -811,13 +964,15 @@ fun TankCanvas(
         val glowColor = when (lightId) {
           "sunlight_lamp" -> Color(0xFFFFE599)
           "moonlight_lamp" -> Color(0xFF9AC0FF)
+          "coral_glow" -> Color(0xFFFFA69E)
+          "aurora" -> Color(0xFF7CE8E8)
           else -> Color(0xFFC9FAFF)
         }
         val glowStartY = (lightBottom - 1f).coerceAtLeast(0f)
         val glowEndY = minOf(floorY, glowStartY + 135f * sy)
-        val centerX = size.width / 2f
+        val centerX = visibleW / 2f
         val topHalfW = lw * 0.46f
-        val botHalfW = minOf(size.width * 0.48f, lw * 0.82f)
+        val botHalfW = minOf(visibleW * 0.48f, lw * 0.82f)
         val beamPath = Path().apply {
           moveTo(centerX - topHalfW, glowStartY)
           lineTo(centerX + topHalfW, glowStartY)
@@ -852,23 +1007,58 @@ fun TankCanvas(
       drawTankFloor(loadout.sandId, lighting, floorY, sx, sy, t)
     }
 
-    // 7. Filter mounted on upper-left tank wall
+    // 7. Filter mounted at top-right of visible tank, strictly below coin badge/care bars & clear of light and side bar
     loadout.filterId?.let { filterId ->
       val aspect = SampleArtRegistry.aspectRatio(filterId)
       val fh = when (filterId) {
         "canister_filter" -> (64f * unit).coerceAtLeast(42f)
+        "wet_dry_filter" -> (66f * unit).coerceAtLeast(42f)
+        "smart_filter" -> (68f * unit).coerceAtLeast(44f)
         "sponge_filter" -> (56f * unit).coerceAtLeast(36f)
         else -> (58f * unit).coerceAtLeast(38f)
       }
       val fw = fh * aspect
+      val rightMargin = 8f * sx
+      val filterLeft = (visibleW - fw - rightMargin).coerceAtLeast(8f * sx)
+      val topAnchor = when {
+        coinBadgeBottomPx > 0f -> coinBadgeBottomPx + 6f * densityPx
+        topOverlayBottomPx > 0f -> topOverlayBottomPx + 6f * densityPx
+        else -> waterTopY + 8f * sy
+      }
+      val filterTop = topAnchor.coerceAtLeast(waterTopY + 6f * sy)
+        .coerceAtMost((floorY - fh - 16f * sy).coerceAtLeast(waterTopY + 6f * sy))
+      val rimTopY = when {
+        coinBadgeBottomPx > 0f -> (coinBadgeBottomPx - 4f * densityPx).coerceAtLeast(0f)
+        topOverlayBottomPx > 0f -> (topOverlayBottomPx - 4f * densityPx).coerceAtLeast(0f)
+        else -> 0f
+      }
+      drawTopRightFilterHoses(
+        filterId = filterId,
+        left = filterLeft,
+        top = filterTop,
+        width = fw,
+        height = fh,
+        visibleW = visibleW,
+        rimTopY = rimTopY,
+        unit = unit,
+      )
       drawSampleItemInRect(
         itemId = filterId,
-        left = 10f * sx,
-        top = (lightAnchorTopPx + 10f * sy).coerceAtLeast(waterTopY + 10f * sy),
+        left = filterLeft,
+        top = filterTop,
         width = fw,
         height = fh,
         timeSeconds = t,
         isNight = lighting.isNight,
+      )
+      drawTopRightFilterFlow(
+        filterId = filterId,
+        left = filterLeft,
+        top = filterTop,
+        width = fw,
+        height = fh,
+        unit = unit,
+        timeSeconds = t,
       )
     }
 
@@ -888,22 +1078,24 @@ fun TankCanvas(
         labelShadowPaint = labelShadowPaint,
         isAllDead = isAllDead,
         growthScale = currentGrowthScales[fish.fishId] ?: 1f,
+        isTrulySick = fish.fishId in currentSickFishIds,
       )
     }
 
     // 8. Draggable decor layer (in front of hiding fish, behind foreground fish)
-    drawDecorSprite(loadout.driftwoodId, loadout.driftwoodPosX, floorY, sx, sy, unit, yLift = 4f, t = t, isNight = lighting.isNight)
-    drawDecorSprite(loadout.plantId, loadout.plantPosX, floorY, sx, sy, unit, yLift = 4f, t = t, isNight = lighting.isNight)
-    drawDecorSprite(loadout.rockId, loadout.rockPosX, floorY, sx, sy, unit, yLift = 2f, t = t, isNight = lighting.isNight)
+    loadout.placedDecor.filter { it.category == GameConfig.ShopCategory.DRIFTWOOD }.forEach { d ->
+      drawDecorSprite(d.itemId, d.posX.coerceIn(GameConfig.DECOR_MIN_X, GameConfig.DECOR_MAX_X), floorY, sx, sy, unit, yLift = 4f, t = t, isNight = lighting.isNight)
+    }
+    loadout.placedDecor.filter { it.category == GameConfig.ShopCategory.PLANT }.forEach { d ->
+      drawDecorSprite(d.itemId, d.posX.coerceIn(GameConfig.DECOR_MIN_X, GameConfig.DECOR_MAX_X), floorY, sx, sy, unit, yLift = 4f, t = t, isNight = lighting.isNight)
+    }
+    loadout.placedDecor.filter { it.category == GameConfig.ShopCategory.ROCK }.forEach { d ->
+      drawDecorSprite(d.itemId, d.posX.coerceIn(GameConfig.DECOR_MIN_X, GameConfig.DECOR_MAX_X), floorY, sx, sy, unit, yLift = 2f, t = t, isNight = lighting.isNight)
+    }
 
-    val activeDrag = draggingDecorId
+    val activeDrag = draggingDecorInstanceId
     if (activeDrag != null) {
-      val dx = when (activeDrag) {
-        loadout.plantId -> loadout.plantPosX
-        loadout.driftwoodId -> loadout.driftwoodPosX
-        loadout.rockId -> loadout.rockPosX
-        else -> null
-      }
+      val dx = loadout.placedDecor.firstOrNull { it.instanceId == activeDrag }?.posX?.coerceIn(GameConfig.DECOR_MIN_X, GameConfig.DECOR_MAX_X)
       if (dx != null) {
         drawRoundRect(
           color = Color(0xFFFFD166).copy(alpha = 0.72f),
@@ -913,16 +1105,13 @@ fun TankCanvas(
       }
     }
 
-    // 9. Oxygen equipment on bottom-right
+    // 9. Active draggable oxygen equipment along tank floor (bounded strictly inside visible tank area)
     loadout.oxygenId?.let { oxyId ->
-      val aspect = SampleArtRegistry.aspectRatio(oxyId)
-      val oh = when (oxyId) {
-        "bubble_bar" -> (34f * unit).coerceAtLeast(24f)
-        "air_stone" -> (40f * unit).coerceAtLeast(26f)
-        else -> (48f * unit).coerceAtLeast(32f)
-      }
-      val ow = oh * aspect
-      val oxyLeft = (oxygenAnchorX * sx - ow / 2f).coerceIn(8f * sx, (size.width - ow - 8f * sx).coerceAtLeast(0f))
+      val oh = oxygenVisualHeight(oxyId, unit)
+      val ow = oh * SampleArtRegistry.aspectRatio(oxyId)
+      val (minOxyV, maxOxyV) = oxygenBoundsVirtual(oxyId, visibleW, sx, unit)
+      val clampedCenterX = oxygenPosX.coerceIn(minOxyV, maxOxyV)
+      val oxyLeft = clampedCenterX * sx - ow / 2f
       drawSampleItemInRect(
         itemId = oxyId,
         left = oxyLeft,
@@ -932,6 +1121,13 @@ fun TankCanvas(
         timeSeconds = t,
         isNight = lighting.isNight,
       )
+      if (draggingOxygen) {
+        drawRoundRect(
+          color = Color(0xFFFFD166).copy(alpha = 0.72f),
+          topLeft = Offset(oxyLeft - 4f * sx, floorY + 2f * sy),
+          size = Size(ow + 8f * sx, 6f * sy),
+        )
+      }
     }
 
     // 9b. Active shimmering Lucky Poops on tank bottom
@@ -993,6 +1189,7 @@ fun TankCanvas(
         labelShadowPaint = labelShadowPaint,
         isAllDead = isAllDead,
         growthScale = currentGrowthScales[fish.fishId] ?: 1f,
+        isTrulySick = fish.fishId in currentSickFishIds,
       )
     }
 
@@ -1005,6 +1202,15 @@ fun TankCanvas(
         radius = (6f + p * 38f) * unit,
         center = Offset(ripple.x * sx, ripple.y * sy),
         style = Stroke(width = (1.9f * unit * (1f - p * 0.5f)).coerceAtLeast(1f)),
+      )
+    }
+
+    // 11c. Floating Fish Fact message bottle (drifts by about every 5 minutes while open)
+    if (!loadout.isPreviewMode && currentActiveBottle != null) {
+      drawMessageBottleArt(
+        center = Offset(bottleXVirtual * sx, bottleYVirtual * sy),
+        scaleSize = (46f * unit).coerceAtLeast(32f),
+        timeSeconds = t,
       )
     }
 
@@ -1107,6 +1313,227 @@ private fun DrawScope.drawSwayingAmbientPlants(
   }
 }
 
+private fun oxygenVisualHeight(oxyId: String, unit: Float): Float = when (oxyId) {
+  "bubble_bar" -> (34f * unit).coerceAtLeast(24f)
+  "air_stone" -> (40f * unit).coerceAtLeast(26f)
+  "coral_bubbler" -> (54f * unit).coerceAtLeast(36f)
+  "clam_bubbler" -> (52f * unit).coerceAtLeast(34f)
+  else -> (48f * unit).coerceAtLeast(32f)
+}
+
+private fun oxygenHalfWidthVirtual(oxyId: String, sx: Float, unit: Float): Float {
+  val oh = oxygenVisualHeight(oxyId, unit)
+  val ow = oh * SampleArtRegistry.aspectRatio(oxyId)
+  return (ow / 2f) / sx.coerceAtLeast(0.1f)
+}
+
+private fun oxygenBoundsVirtual(oxyId: String, visibleW: Float, sx: Float, unit: Float): Pair<Float, Float> {
+  val safeSx = sx.coerceAtLeast(0.1f)
+  val oh = oxygenVisualHeight(oxyId, unit)
+  val ow = oh * SampleArtRegistry.aspectRatio(oxyId)
+  val minPx = ow / 2f + 8f * safeSx
+  val maxPx = (visibleW - ow / 2f - 8f * safeSx).coerceAtLeast(minPx)
+  return (minPx / safeSx) to (maxPx / safeSx)
+}
+
+/**
+ * Draws natural mounting hoses/pipes behind each filter when placed at the top right of the tank.
+ */
+private fun DrawScope.drawTopRightFilterHoses(
+  filterId: String,
+  left: Float,
+  top: Float,
+  width: Float,
+  height: Float,
+  visibleW: Float,
+  rimTopY: Float,
+  unit: Float,
+) {
+  val outline = Color(0xFF142636)
+  val pipeCol = Color(0xFF5DC7DB)
+  val edgeX = (visibleW - 2f * unit).coerceAtLeast(left + width * 0.85f)
+  val hoseW = (4.2f * unit).coerceAtLeast(2.8f)
+  val outerW = hoseW + (2.6f * unit).coerceAtLeast(1.8f)
+
+  when (filterId) {
+    "sponge_filter" -> {
+      // Thin aqua airline rising cleanly up toward the top-right rim
+      val airline = Path().apply {
+        moveTo(left + width * 0.50f, top + height * 0.16f)
+        cubicTo(
+          left + width * 0.54f, rimTopY + (top - rimTopY) * 0.45f,
+          edgeX - width * 0.08f, rimTopY + (top - rimTopY) * 0.35f,
+          edgeX - width * 0.06f, rimTopY,
+        )
+      }
+      drawPath(airline, outline, style = Stroke(outerW * 0.72f, cap = StrokeCap.Round))
+      drawPath(airline, Color(0xFF9DE6F5), style = Stroke(hoseW * 0.72f, cap = StrokeCap.Round))
+    }
+    "hangon_filter" -> {
+      // Subtle bracket lip hugging the right edge just under the coin badge
+      val bracket = Path().apply {
+        moveTo(left + width * 0.68f, top + height * 0.28f)
+        cubicTo(
+          left + width * 0.82f, top + height * 0.10f,
+          edgeX - width * 0.05f, rimTopY + (top - rimTopY) * 0.45f,
+          edgeX - width * 0.04f, rimTopY,
+        )
+      }
+      drawPath(bracket, outline, style = Stroke(outerW * 0.85f, cap = StrokeCap.Round))
+      drawPath(bracket, Color(0xFF6DA8C4), style = Stroke(hoseW * 0.85f, cap = StrokeCap.Round))
+    }
+    "canister_filter" -> {
+      // Twin intake/outflow hoses curving smoothly up to the top-right rim
+      val hoseLeft = Path().apply {
+        moveTo(left + width * 0.36f, top + height * 0.24f)
+        cubicTo(
+          left + width * 0.36f, rimTopY + (top - rimTopY) * 0.35f,
+          left + width * 0.58f, rimTopY + (top - rimTopY) * 0.18f,
+          edgeX - width * 0.28f, rimTopY,
+        )
+      }
+      val hoseRight = Path().apply {
+        moveTo(left + width * 0.66f, top + height * 0.24f)
+        cubicTo(
+          left + width * 0.76f, rimTopY + (top - rimTopY) * 0.38f,
+          edgeX - width * 0.08f, rimTopY + (top - rimTopY) * 0.22f,
+          edgeX - width * 0.08f, rimTopY,
+        )
+      }
+      listOf(hoseLeft, hoseRight).forEach { h ->
+        drawPath(h, outline, style = Stroke(outerW * 0.88f, cap = StrokeCap.Round))
+        drawPath(h, pipeCol, style = Stroke(hoseW * 0.84f, cap = StrokeCap.Round))
+      }
+    }
+    "wet_dry_filter" -> {
+      // Return feed pipe rising from top cap up to the right rim
+      val pipe = Path().apply {
+        moveTo(left + width * 0.60f, top + height * 0.14f)
+        cubicTo(
+          left + width * 0.68f, rimTopY + (top - rimTopY) * 0.35f,
+          edgeX - width * 0.08f, rimTopY + (top - rimTopY) * 0.20f,
+          edgeX - width * 0.08f, rimTopY,
+        )
+      }
+      drawPath(pipe, outline, style = Stroke(outerW * 0.9f, cap = StrokeCap.Round))
+      drawPath(pipe, Color(0xFF4C8BA3), style = Stroke(hoseW * 0.88f, cap = StrokeCap.Round))
+    }
+    "smart_filter" -> {
+      // Sleek curved conduit hugging the right wall up toward the rim
+      val conduit = Path().apply {
+        moveTo(left + width * 0.66f, top + height * 0.18f)
+        cubicTo(
+          left + width * 0.80f, top + height * 0.04f,
+          edgeX - width * 0.06f, rimTopY + (top - rimTopY) * 0.30f,
+          edgeX - width * 0.06f, rimTopY,
+        )
+      }
+      drawPath(conduit, outline, style = Stroke(outerW * 0.78f, cap = StrokeCap.Round))
+      drawPath(conduit, Color(0xFF91D6E6), style = Stroke(hoseW * 0.72f, cap = StrokeCap.Round))
+    }
+  }
+}
+
+/**
+ * Draws gentle animated leftward water-flow currents matching each filter mounted at the top right.
+ */
+private fun DrawScope.drawTopRightFilterFlow(
+  filterId: String,
+  left: Float,
+  top: Float,
+  width: Float,
+  height: Float,
+  unit: Float,
+  timeSeconds: Float,
+) {
+  val strokeW = (1.7f * unit).coerceAtLeast(1.1f)
+  when (filterId) {
+    "sponge_filter" -> {
+      // Soft clean outflow bubbles drifting slightly up and left from the lift tube
+      for (i in 0..2) {
+        val phase = (timeSeconds * 0.9f + i * 0.33f) % 1f
+        val bx = left + width * (0.46f - phase * 0.32f)
+        val by = top + height * (0.12f - phase * 0.10f) + sin(timeSeconds * 4f + i) * 1.8f * unit
+        val r = (2.8f - phase * 1.0f).coerceAtLeast(1.4f) * unit
+        drawCircle(
+          color = Color(0xFFE0FFFF).copy(alpha = (1f - phase) * 0.75f),
+          radius = r,
+          center = Offset(bx, by),
+          style = Stroke(width = (1.0f * unit).coerceAtLeast(0.8f)),
+        )
+      }
+    }
+    "hangon_filter" -> {
+      // Soft waterfall ripples sweeping left & down from the left spout
+      for (i in 0..2) {
+        val phase = (timeSeconds * 1.3f + i * 0.33f) % 1f
+        val sx = left + width * (0.08f - phase * 0.42f)
+        val sy = top + height * (0.48f + i * 0.14f + phase * 0.12f)
+        val ripple = Path().apply {
+          moveTo(sx + 10f * unit, sy - 3f * unit)
+          quadraticTo(sx, sy + 2f * unit, sx - 12f * unit, sy + 4f * unit)
+        }
+        drawPath(
+          ripple,
+          color = Color(0xFFCFFBFF).copy(alpha = (1f - phase) * 0.62f),
+          style = Stroke(width = strokeW, cap = StrokeCap.Round),
+        )
+      }
+    }
+    "canister_filter" -> {
+      // Gentle pressurized horizontal outflow ribbon streaming left
+      for (i in 0..2) {
+        val phase = (timeSeconds * 1.4f + i * 0.33f) % 1f
+        val xStart = left + width * (0.18f - phase * 0.48f)
+        val yLine = top + height * (0.34f + (i - 1) * 0.08f)
+        val len = (14f - phase * 4f) * unit
+        drawLine(
+          color = Color(0xFF9DF7FF).copy(alpha = (1f - phase) * 0.68f),
+          start = Offset(xStart, yLine),
+          end = Offset(xStart - len, yLine + 2f * unit),
+          strokeWidth = strokeW,
+          cap = StrokeCap.Round,
+        )
+      }
+    }
+    "wet_dry_filter" -> {
+      // Smooth cascading trickle-flow curves spilling down-left into open water
+      for (i in 0..2) {
+        val phase = (timeSeconds * 1.15f + i * 0.33f) % 1f
+        val xBase = left + width * (0.16f - phase * 0.36f)
+        val yBase = top + height * (0.56f + phase * 0.22f)
+        val curve = Path().apply {
+          moveTo(xBase + 8f * unit, yBase - 4f * unit)
+          quadraticTo(xBase, yBase + 2f * unit, xBase - 9f * unit, yBase + 6f * unit)
+        }
+        drawPath(
+          curve,
+          color = Color(0xFFB5F2FF).copy(alpha = (1f - phase) * 0.65f),
+          style = Stroke(width = strokeW, cap = StrokeCap.Round),
+        )
+      }
+    }
+    "smart_filter" -> {
+      // Crisp glowing cyan leftward water-flow pulse arcs
+      for (i in 0..2) {
+        val phase = (timeSeconds * 1.25f + i * 0.33f) % 1f
+        val ax = left - phase * 22f * unit
+        val ay = top + height * 0.48f
+        val r = (8f + phase * 10f) * unit
+        drawArc(
+          color = Color(0xFF5CF2E8).copy(alpha = (1f - phase) * 0.72f),
+          startAngle = 140f,
+          sweepAngle = 80f,
+          useCenter = false,
+          topLeft = Offset(ax - r, ay - r),
+          size = Size(r * 2f, r * 2f),
+          style = Stroke(width = strokeW, cap = StrokeCap.Round),
+        )
+      }
+    }
+  }
+}
+
 private fun DrawScope.drawDecorSprite(
   itemId: String?,
   posX: Float,
@@ -1124,12 +1551,18 @@ private fun DrawScope.drawDecorSprite(
     "plant_java_moss" -> 58f * unit
     "plant_amazon_sword" -> 86f * unit
     "plant_red_lotus" -> 82f * unit
+    "anubias" -> 72f * unit
+    "blossom_moss_tree" -> 98f * unit
     "wood_small_branch" -> 64f * unit
     "wood_twisted_root" -> 82f * unit
     "wood_bonsai" -> 92f * unit
+    "spider_wood" -> 84f * unit
+    "hollow_log" -> 74f * unit
     "rock_river_pebbles" -> 56f * unit
     "rock_slate_stack" -> 74f * unit
     "rock_crystal_cave" -> 76f * unit
+    "dragon_stone" -> 80f * unit
+    "amethyst_geode" -> 78f * unit
     else -> 64f * unit
   }
   val w = h * aspect
@@ -1194,7 +1627,8 @@ private fun DrawScope.drawTankFloor(
   when (sandId) {
     "sand_white" -> drawWhiteSandTankBed(floorY, sx, sy, t, lighting.isNight)
     "sand_black" -> drawBlackSandTankBed(floorY, sx, sy, t, lighting.isNight)
-    "sand_rainbow" -> drawRainbowSandTankBed(floorY, sx, sy, t, lighting.isNight)
+    "pink_coral_sand" -> drawPinkCoralSandTankBed(floorY, sx, sy, t, lighting.isNight)
+    "golden_sand" -> drawGoldenSandTankBed(floorY, sx, sy, t, lighting.isNight)
     else -> {
       val dune = Path().apply {
         moveTo(0f, floorY + 2f * sy)
@@ -1229,9 +1663,10 @@ private fun DrawScope.drawSingleSwimmingFish(
   labelShadowPaint: Paint,
   isAllDead: Boolean = false,
   growthScale: Float = 1f,
+  isTrulySick: Boolean = false,
 ) {
-  val isFishSick = mood < GameConfig.SICK_HAPPINESS_THRESHOLD
-  val isFishBright = !isAllDead && mood >= GameConfig.BRIGHT_MOOD_THRESHOLD
+  val isFishSick = isTrulySick || mood < GameConfig.SICK_HAPPINESS_THRESHOLD
+  val isFishBright = !isAllDead && !isTrulySick && mood >= GameConfig.BRIGHT_MOOD_THRESHOLD
   val spriteSet = FishSprites.get(fish.speciesId, fish.colorVariant)
   val localTime = animTimeMs + fish.frameOffsetMs
   val bmp = when {
@@ -1335,6 +1770,11 @@ private fun DrawScope.drawSingleSwimmingFish(
         isLove = activeReaction == FishReaction.LOVE,
         alpha = alpha,
       )
+    } else if (isTrulySick) {
+      val pulse = 0.85f + 0.15f * sin(t * 5.2f + fish.bobSeed)
+      val markX = centerX + (if (fish.facingRight) drawW * 0.30f else -drawW * 0.30f)
+      val markY = top - 10f * unit + sin(t * 3.6f + fish.bobSeed) * 2.5f * sy
+      drawVectorMedicalSickBadge(center = Offset(markX, markY), radius = (9.5f * unit * pulse).coerceAtLeast(7f))
     } else if (isFishSick) {
       val markX = centerX + (if (fish.facingRight) drawW * 0.30f else -drawW * 0.30f)
       val markY = top - 8f * unit + sin(t * 4f + fish.bobSeed) * 3f * sy
@@ -1352,11 +1792,31 @@ private fun DrawScope.drawSingleSwimmingFish(
     }
   }
 
-  if (showFishLabels) {
+  if (showFishLabels || (isTrulySick && !isAllDead)) {
+    val labelText = if (isTrulySick && !isAllDead) "${fish.name} [SICK]" else fish.name
     val ly = top - 5f * sy
-    drawContext.canvas.nativeCanvas.drawText(fish.name, centerX + 1.5f, ly + 1.5f, labelShadowPaint)
-    drawContext.canvas.nativeCanvas.drawText(fish.name, centerX, ly, labelPaint)
+    drawContext.canvas.nativeCanvas.drawText(labelText, centerX + 1.5f, ly + 1.5f, labelShadowPaint)
+    drawContext.canvas.nativeCanvas.drawText(labelText, centerX, ly, labelPaint)
   }
+}
+
+private fun DrawScope.drawVectorMedicalSickBadge(center: Offset, radius: Float) {
+  drawCircle(color = Color(0xFFE84F5E), radius = radius, center = center)
+  drawCircle(color = Color.White, radius = radius, center = center, style = Stroke(width = (radius * 0.2f).coerceAtLeast(1.2f)))
+  val cw = radius * 0.36f
+  val cl = radius * 0.62f
+  drawRoundRect(
+    color = Color.White,
+    topLeft = Offset(center.x - cw * 0.5f, center.y - cl),
+    size = Size(cw, cl * 2f),
+    cornerRadius = androidx.compose.ui.geometry.CornerRadius(cw * 0.25f, cw * 0.25f),
+  )
+  drawRoundRect(
+    color = Color.White,
+    topLeft = Offset(center.x - cl, center.y - cw * 0.5f),
+    size = Size(cl * 2f, cw),
+    cornerRadius = androidx.compose.ui.geometry.CornerRadius(cw * 0.25f, cw * 0.25f),
+  )
 }
 
 private fun deadEyeOffsetFrac(speciesId: String): Pair<Float, Float> = when (speciesId) {

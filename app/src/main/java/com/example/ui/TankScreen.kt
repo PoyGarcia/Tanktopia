@@ -33,9 +33,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Schedule
@@ -50,20 +54,26 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -76,12 +86,14 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.game.CareEngine
 import com.example.game.DayNightEngine
-import com.example.ui.art.CoinArt
+import com.example.game.FishFacts
 import com.example.game.FloatingRewardEvent
 import com.example.game.GameConfig
 import com.example.game.GameUiState
 import com.example.game.TankEffectEvent
 import com.example.game.data.FishEntity
+import com.example.game.sprites.FishSprites
+import com.example.ui.art.CoinArt
 import com.example.ui.theme.AquaPrimary
 import com.example.ui.theme.CoralLight
 import com.example.ui.theme.CoralMain
@@ -140,38 +152,78 @@ fun TankScreen(
   onGuideNext: () -> Unit,
   onGuideSkip: () -> Unit,
   onOpenSettings: () -> Unit,
+  onOpenCamera: () -> Unit = {},
+  onCloseCamera: () -> Unit = {},
+  onOpenGames: () -> Unit = {},
+  onFactBottleTapped: () -> Unit = {},
+  onFactBottleExpired: () -> Unit = {},
+  onDismissFactPopup: () -> Unit = {},
   onFishTapped: (FishEntity) -> Unit,
   onWaterTapped: () -> Unit = {},
   onXpBarTapped: () -> Unit = {},
   onCollectPoop: (Long) -> Unit,
-  onDecorDragged: (itemId: String, newPosX: Float) -> Unit,
+  onDecorDragged: (instanceId: Long, newPosX: Float) -> Unit,
+  onOxygenDragged: (newPosX: Float) -> Unit = {},
   onExitPreview: () -> Unit,
   onBuyPreviewed: (String) -> Unit,
+  onOpenMarketItems: () -> Unit = {},
   onSayGoodbye: () -> Unit = {},
+  onDismissSickDeathSummary: () -> Unit = {},
   onDismissMessage: () -> Unit,
 ) {
+  val context = LocalContext.current
+  val coroutineScope = rememberCoroutineScope()
+  val tankCaptureLayer = rememberGraphicsLayer()
   val player = uiState.playerState
   val previewItem = remember(uiState.previewItemId) { GameConfig.findShopItem(uiState.previewItemId) }
   val isPreviewMode = previewItem != null
+  val isPhotoMode = uiState.isPhotoMode
 
-  BackHandler(enabled = isPreviewMode) { onExitPreview() }
+  var savedPhoto by remember { mutableStateOf<SavedTankPhoto?>(null) }
+  var isSavingPhoto by remember { mutableStateOf(false) }
+  var photoSaveFailed by remember { mutableStateOf(false) }
+  val shutterFlashAlpha = remember { Animatable(0f) }
 
-  val loadout = remember(player, uiState.ownedItems, previewItem) {
-    val plantId = if (previewItem?.category == GameConfig.ShopCategory.PLANT) previewItem.id else player.equippedPlantId
-    val woodId = if (previewItem?.category == GameConfig.ShopCategory.DRIFTWOOD) previewItem.id else player.equippedDriftwoodId
-    val rockId = if (previewItem?.category == GameConfig.ShopCategory.ROCK) previewItem.id else player.equippedRockId
+  LaunchedEffect(isPhotoMode) {
+    if (!isPhotoMode) {
+      savedPhoto = null
+      photoSaveFailed = false
+      isSavingPhoto = false
+    }
+  }
+
+  BackHandler(enabled = isPhotoMode) { onCloseCamera() }
+  BackHandler(enabled = isPreviewMode && !isPhotoMode) { onExitPreview() }
+
+  val loadout = remember(player, uiState.placedDecor, previewItem) {
+    val activePieces = uiState.placedDecor.filter { it.isPlaced }.mapNotNull { entity ->
+      val cat = runCatching { GameConfig.ShopCategory.valueOf(entity.category) }.getOrNull() ?: return@mapNotNull null
+      PlacedDecorItem(
+        instanceId = entity.id,
+        itemId = entity.itemId,
+        category = cat,
+        posX = entity.posX,
+        isPreview = false,
+      )
+    }
+    val allPieces = if (previewItem?.isDraggableDecor == true) {
+      activePieces + PlacedDecorItem(
+        instanceId = -1L,
+        itemId = previewItem.id,
+        category = previewItem.category,
+        posX = previewItem.defaultPosX,
+        isPreview = true,
+      )
+    } else {
+      activePieces
+    }
     TankVisualLoadout(
       backdropId = if (previewItem?.category == GameConfig.ShopCategory.BACKDROP) previewItem.id else player.equippedBackdropId,
       oxygenId = if (previewItem?.category == GameConfig.ShopCategory.OXYGEN) previewItem.id else player.equippedOxygenId,
       filterId = if (previewItem?.category == GameConfig.ShopCategory.FILTER) previewItem.id else player.equippedFilterId,
       lightId = if (previewItem?.category == GameConfig.ShopCategory.LIGHT) previewItem.id else player.equippedLightId,
       sandId = if (previewItem?.category == GameConfig.ShopCategory.SAND) previewItem.id else player.equippedSandId,
-      plantId = plantId,
-      plantPosX = plantId?.let { uiState.ownedItems[it]?.posX ?: GameConfig.findShopItem(it)?.defaultPosX } ?: 165f,
-      driftwoodId = woodId,
-      driftwoodPosX = woodId?.let { uiState.ownedItems[it]?.posX ?: GameConfig.findShopItem(it)?.defaultPosX } ?: 330f,
-      rockId = rockId,
-      rockPosX = rockId?.let { uiState.ownedItems[it]?.posX ?: GameConfig.findShopItem(it)?.defaultPosX } ?: 485f,
+      placedDecor = allPieces,
       isPreviewMode = isPreviewMode,
     )
   }
@@ -184,6 +236,9 @@ fun TankScreen(
     uiState.fishList.associate { fish ->
       fish.id to CareEngine.growthScaleForAge(fish.addedAtEpochMs, uiState.effectiveNowMs)
     }
+  }
+  val sickFishIds = remember(uiState.fishList) {
+    uiState.fishList.filter { it.isSick }.map { it.id }.toSet()
   }
 
   val activeRewards = remember { mutableStateListOf<ActiveFloatingReward>() }
@@ -209,10 +264,17 @@ fun TankScreen(
   var selectedTab by remember { mutableStateOf(TankRailTab.FEED) }
   var rootOffset by remember { mutableStateOf(Offset.Zero) }
   var topHudBottomPx by remember { mutableStateOf(0f) }
+  var playerPanelBottomPx by remember { mutableStateOf(0f) }
+  var coinBadgeBottomPx by remember { mutableStateOf(0f) }
+  var leftButtonsBounds by remember { mutableStateOf<Rect?>(null) }
+  var rightRailWidthPx by remember { mutableStateOf(0f) }
   var xpBarBounds by remember { mutableStateOf<Rect?>(null) }
   val currentOnXpBarTapped by rememberUpdatedState(onXpBarTapped)
   val density = LocalDensity.current
   val guideBounds = remember { mutableStateMapOf<GuideTarget, Rect>() }
+  val showRightRail = !isPreviewMode && !isPhotoMode
+  val rightRailInsetPx = if (showRightRail) rightRailWidthPx else 0f
+  val rightRailInsetDp = with(density) { rightRailInsetPx.toDp() }
 
   Box(
     modifier = Modifier
@@ -224,37 +286,71 @@ fun TankScreen(
       )
       .onGloballyPositioned { coords -> rootOffset = coords.positionInRoot() },
   ) {
-    Row(modifier = Modifier.fillMaxSize()) {
-      // ---- Main Tank Stage (unobstructed left/center viewport) ----
-      Box(
-        modifier = Modifier
-          .weight(1f)
-          .fillMaxHeight(),
-      ) {
-        TankCanvas(
-          fishList = uiState.fishList,
-          loadout = loadout,
-          luckyPoops = uiState.luckyPoops,
-          cleanliness = player.cleanliness,
-          isSick = uiState.isSick,
-          fishMoods = uiState.fishMoods,
-          lightEffectivelyOn = displayLightOn,
-          lighting = lighting,
-          showFishLabels = player.showFishLabels,
-          effectsFlow = tankEffects,
-          onFishTapped = { if (!isPreviewMode) onFishTapped(it) },
-          onWaterTapped = onWaterTapped,
-          onLuckyPoopTapped = onCollectPoop,
-          onDecorDragged = onDecorDragged,
-          contentDescriptionText = stringResource(R.string.fish_tank_cd),
-          modifier = Modifier.fillMaxSize(),
-          topOverlayBottomPx = topHudBottomPx,
-          isAllDead = player.allFishDead,
-          fishGrowthScales = fishGrowthScales,
-        )
+    // ---- Full-screen TankCanvas (extends water, backdrop & sand seamlessly behind the rounded wooden right rail) ----
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .drawWithContent {
+          tankCaptureLayer.record {
+            this@drawWithContent.drawContent()
+          }
+          drawLayer(tankCaptureLayer)
+        },
+    ) {
+      TankCanvas(
+        fishList = uiState.fishList,
+        loadout = loadout,
+        luckyPoops = if (isPhotoMode) emptyList() else uiState.luckyPoops,
+        cleanliness = player.cleanliness,
+        isSick = uiState.isSick,
+        fishMoods = uiState.fishMoods,
+        lightEffectivelyOn = displayLightOn,
+        lighting = lighting,
+        showFishLabels = if (isPhotoMode) false else player.showFishLabels,
+        effectsFlow = tankEffects,
+        onFishTapped = { if (!isPreviewMode && !isPhotoMode) onFishTapped(it) },
+        onWaterTapped = { if (!isPhotoMode) onWaterTapped() },
+        onLuckyPoopTapped = { if (!isPhotoMode) onCollectPoop(it) },
+        onDecorDragged = { id, x -> if (!isPhotoMode) onDecorDragged(id, x) },
+        onOxygenDragged = { x -> if (!isPhotoMode) onOxygenDragged(x) },
+        oxygenPosX = player.oxygenPosX,
+        contentDescriptionText = stringResource(R.string.fish_tank_cd),
+        modifier = Modifier.fillMaxSize(),
+        topOverlayBottomPx = if (isPhotoMode) 0f else topHudBottomPx,
+        coinBadgeBottomPx = when {
+          isPhotoMode -> 0f
+          isPreviewMode -> topHudBottomPx
+          else -> coinBadgeBottomPx
+        },
+        rightInsetPx = rightRailInsetPx,
+        blockedLeftRectPx = if (isPhotoMode || isPreviewMode) null else leftButtonsBounds,
+        activeFactBottle = if (isPhotoMode || isPreviewMode) null else uiState.activeFactBottle,
+        onFactBottleTapped = onFactBottleTapped,
+        onFactBottleExpired = onFactBottleExpired,
+        isAllDead = player.allFishDead,
+        fishGrowthScales = fishGrowthScales,
+        sickFishIds = sickFishIds,
+      )
+    }
+
+    // ---- Visible Tank Overlay Stage (excludes right wooden rail when visible) ----
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .padding(end = rightRailInsetDp),
+    ) {
+
+        // Subtle shutter flash overlay in Photo Mode
+        if (shutterFlashAlpha.value > 0.01f) {
+          Box(
+            modifier = Modifier
+              .fillMaxSize()
+              .background(Color.White.copy(alpha = shutterFlashAlpha.value)),
+          )
+        }
 
         // Floating "+coins, +XP" reward popups in flat cartoon seafoam pills
-        if (!isPreviewMode) {
+        if (!isPreviewMode && !isPhotoMode) {
           activeRewards.forEachIndexed { idx, reward ->
             val p = reward.progress.value
             val alpha = if (p < 0.7f) 1f else (1f - (p - 0.7f) / 0.3f).coerceIn(0f, 1f)
@@ -308,7 +404,142 @@ fun TankScreen(
           }
         }
 
-        if (isPreviewMode && previewItem != null) {
+        if (isPhotoMode) {
+          // ---- Photo Mode: ONLY Back button + Shutter button (outside captured graphicsLayer) ----
+          Box(
+            modifier = Modifier
+              .align(Alignment.TopStart)
+              .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Start))
+              .padding(start = 14.dp, top = 12.dp)
+              .size(50.dp)
+              .clip(CircleShape)
+              .background(DeepTealPanel.copy(alpha = 0.85f))
+              .border(2.dp, Color.White.copy(alpha = 0.9f), CircleShape)
+              .clickable(onClick = onCloseCamera)
+              .testTag("photo_back_button"),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(
+              imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+              contentDescription = stringResource(R.string.photo_mode_back),
+              tint = Color.White,
+              modifier = Modifier.size(24.dp),
+            )
+          }
+
+          Box(
+            modifier = Modifier
+              .align(Alignment.BottomEnd)
+              .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Bottom + WindowInsetsSides.End))
+              .padding(end = 20.dp, bottom = 18.dp)
+              .size(64.dp)
+              .clip(CircleShape)
+              .background(Color.White.copy(alpha = if (isSavingPhoto) 0.55f else 0.95f))
+              .border(4.dp, DeepTealStroke, CircleShape)
+              .clickable(enabled = !isSavingPhoto) {
+                isSavingPhoto = true
+                photoSaveFailed = false
+                savedPhoto = null
+                coroutineScope.launch {
+                  launch {
+                    shutterFlashAlpha.snapTo(0.85f)
+                    shutterFlashAlpha.animateTo(0f, tween(340))
+                  }
+                  val saved = runCatching {
+                    val bmp = tankCaptureLayer.toImageBitmap().asAndroidBitmap()
+                    TankPhotoUtils.savePhoto(context, bmp)
+                  }.getOrNull()
+                  isSavingPhoto = false
+                  if (saved != null) {
+                    savedPhoto = saved
+                  } else {
+                    photoSaveFailed = true
+                  }
+                }
+              }
+              .testTag("photo_shutter_button"),
+            contentAlignment = Alignment.Center,
+          ) {
+            Box(
+              modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .border(2.dp, CoralMain, CircleShape),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                imageVector = Icons.Default.CameraAlt,
+                contentDescription = stringResource(R.string.photo_mode_shutter),
+                tint = DeepTealPanel,
+                modifier = Modifier.size(24.dp),
+              )
+            }
+          }
+
+          if (savedPhoto != null || photoSaveFailed) {
+            Surface(
+              color = DeepTealPanel.copy(alpha = 0.95f),
+              shape = RoundedCornerShape(18.dp),
+              modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Bottom))
+                .padding(bottom = 18.dp, start = 16.dp, end = 96.dp)
+                .widthIn(max = 360.dp)
+                .border(2.dp, if (photoSaveFailed) SickCoral else SunnyYellow, RoundedCornerShape(18.dp)),
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+              ) {
+                Text(
+                  text = if (photoSaveFailed) {
+                    stringResource(R.string.photo_save_failed)
+                  } else {
+                    stringResource(R.string.photo_saved_to_gallery)
+                  },
+                  fontFamily = FredokaFont,
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 13.sp,
+                  color = SandCream,
+                  modifier = Modifier.weight(1f),
+                )
+                savedPhoto?.let { photo ->
+                  Surface(
+                    color = CoralMain,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                      .height(48.dp)
+                      .clip(RoundedCornerShape(12.dp))
+                      .clickable {
+                        TankPhotoUtils.sharePhoto(
+                          context = context,
+                          uri = photo.uri,
+                          title = context.getString(R.string.photo_share_title),
+                        )
+                      }
+                      .testTag("photo_share_button"),
+                  ) {
+                    Row(
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(5.dp),
+                      modifier = Modifier.padding(horizontal = 12.dp),
+                    ) {
+                      Icon(Icons.Default.Share, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                      Text(
+                        text = stringResource(R.string.photo_share_button),
+                        fontFamily = FredokaFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = Color.White,
+                      )
+                    }
+                  }
+                }
+              }
+            }
+          }
+        } else if (isPreviewMode && previewItem != null) {
           // ---- Preview Mode Overlay (flat cartoon aquarium style) ----
           Column(
             modifier = Modifier
@@ -333,6 +564,8 @@ fun TankScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
               ) {
+                val blockedBySingleLimitBanner = ShopEngine.isSingleOwnedCategory(previewItem.category) &&
+                  ShopEngine.hasOtherOwnedInCategory(uiState.ownedItems, previewItem.category, previewItem.id)
                 Text(
                   text = stringResource(R.string.preview_banner, previewItem.name),
                   fontFamily = FredokaFont,
@@ -343,7 +576,11 @@ fun TankScreen(
                   overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                  text = "${GameConfig.effectLabel(previewItem)} · ${stringResource(R.string.preview_no_spend)}",
+                  text = if (blockedBySingleLimitBanner) {
+                    stringResource(R.string.single_equip_limit_reached)
+                  } else {
+                    "${GameConfig.effectLabel(previewItem)} · ${stringResource(R.string.preview_no_spend)}"
+                  },
                   fontFamily = NunitoFont,
                   fontWeight = FontWeight.SemiBold,
                   fontSize = 12.sp,
@@ -370,8 +607,24 @@ fun TankScreen(
                 .weight(1f)
                 .testTag("preview_exit_button"),
             )
-            val alreadyOwned = uiState.ownedItems.containsKey(previewItem.id)
-            if (!alreadyOwned) {
+            val blockedBySingleLimit = ShopEngine.isSingleOwnedCategory(previewItem.category) &&
+              ShopEngine.hasOtherOwnedInCategory(uiState.ownedItems, previewItem.category, previewItem.id)
+            val canBuyPreview = when {
+              previewItem.isDraggableDecor ->
+                uiState.placedDecor.count { it.category == previewItem.category.name } < GameConfig.maxDecorOwned(previewItem.category)
+              blockedBySingleLimit -> false
+              else -> !uiState.ownedItems.containsKey(previewItem.id)
+            }
+            if (blockedBySingleLimit) {
+              CoralPrimaryButton(
+                text = stringResource(R.string.go_to_market_button),
+                enabled = true,
+                onClick = onOpenMarketItems,
+                modifier = Modifier
+                  .weight(1f)
+                  .testTag("preview_market_button"),
+              )
+            } else if (canBuyPreview) {
               CoralPrimaryButton(
                 text = stringResource(R.string.shop_buy_price, previewItem.price),
                 enabled = player.coins >= previewItem.price,
@@ -405,7 +658,10 @@ fun TankScreen(
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier
                   .widthIn(min = 154.dp, max = 220.dp)
-                  .border(2.dp, DeepTealStroke, RoundedCornerShape(18.dp)),
+                  .border(2.dp, DeepTealStroke, RoundedCornerShape(18.dp))
+                  .onGloballyPositioned { coords ->
+                    playerPanelBottomPx = (coords.boundsInRoot().bottom - rootOffset.y).coerceAtLeast(0f)
+                  },
               ) {
                 Column(
                   modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
@@ -572,9 +828,41 @@ fun TankScreen(
                 coins = player.coins,
                 contentDescriptionText = stringResource(R.string.coins_cd, player.coins),
                 modifier = Modifier.onGloballyPositioned { coords ->
-                  guideBounds[GuideTarget.COINS] = coords.boundsInRoot().translate(-rootOffset.x, -rootOffset.y)
+                  val b = coords.boundsInRoot().translate(-rootOffset.x, -rootOffset.y)
+                  guideBounds[GuideTarget.COINS] = b
+                  coinBadgeBottomPx = b.bottom.coerceAtLeast(0f)
                 },
               )
+            }
+
+            AnimatedVisibility(visible = uiState.isSick && !player.allFishDead) {
+              Surface(
+                color = SickCoral,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                  .padding(top = 4.dp)
+                  .border(1.8.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(12.dp))
+                  .testTag("sick_fish_banner"),
+              ) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                  Icon(Icons.Default.Warning, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                  Spacer(Modifier.width(6.dp))
+                  Text(
+                    text = if (uiState.sickFishCount == 1) {
+                      stringResource(R.string.sick_banner_single)
+                    } else {
+                      stringResource(R.string.sick_banner_multi, uiState.sickFishCount)
+                    },
+                    fontFamily = NunitoFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    color = Color.White,
+                  )
+                }
+              }
             }
 
             AnimatedVisibility(visible = uiState.clockMovedBack) {
@@ -615,6 +903,54 @@ fun TankScreen(
                   .pointerInput(Unit) {
                     detectTapGestures { currentOnXpBarTapped() }
                   },
+              )
+            }
+          }
+
+          // ---- Stacked Left-Edge Buttons: Camera (top) & Games (below), tucked just under the player info panel ----
+          if (!player.allFishDead && playerPanelBottomPx > 0f) {
+            val anchorTopPx = if (uiState.isSick || uiState.clockMovedBack) {
+              maxOf(playerPanelBottomPx, topHudBottomPx)
+            } else {
+              playerPanelBottomPx
+            }
+            val topOffsetPx = (anchorTopPx + with(density) { 6.dp.toPx() }).roundToInt()
+            Column(
+              modifier = Modifier
+                .align(Alignment.TopStart)
+                .offset { IntOffset(0, topOffsetPx) }
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Start))
+                .padding(start = 10.dp)
+                .onGloballyPositioned { coords ->
+                  leftButtonsBounds = coords.boundsInRoot().translate(-rootOffset.x, -rootOffset.y)
+                },
+              verticalArrangement = Arrangement.spacedBy(4.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+              RoundCreamTankButton(
+                label = stringResource(R.string.action_camera),
+                onClick = onOpenCamera,
+                contentDescriptionText = stringResource(R.string.action_camera),
+                testTag = "camera_button",
+                icon = {
+                  WhiteCameraIcon(
+                    tint = CreamIconInk,
+                    modifier = Modifier.size(21.dp),
+                  )
+                },
+              )
+              RoundCreamTankButton(
+                label = stringResource(R.string.action_games),
+                onClick = onOpenGames,
+                contentDescriptionText = stringResource(R.string.action_games),
+                testTag = "games_button",
+                badgeDot = uiState.miniGameCoinsRemaining > 0 && !uiState.clockMovedBack,
+                icon = {
+                  WhiteGamesIcon(
+                    tint = CreamIconInk,
+                    modifier = Modifier.size(22.dp),
+                  )
+                },
               )
             }
           }
@@ -691,7 +1027,11 @@ fun TankScreen(
                   if (player.neglectPenaltyApplied) {
                     Spacer(Modifier.height(3.dp))
                     Text(
-                      text = stringResource(R.string.dead_coins_lost),
+                      text = stringResource(
+                        R.string.dead_coins_lost,
+                        player.lastDeathCoinsLost,
+                        player.lastDeadFishCount.coerceAtLeast(1),
+                      ),
                       fontFamily = NunitoFont,
                       fontWeight = FontWeight.Bold,
                       fontSize = 11.sp,
@@ -711,11 +1051,65 @@ fun TankScreen(
               }
             }
           }
+
+          uiState.pendingSickDeathSummary?.let { summary ->
+            if (!player.allFishDead) {
+              Box(
+                modifier = Modifier
+                  .align(Alignment.Center)
+                  .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+              ) {
+                Surface(
+                  color = DeepTealPanel.copy(alpha = 0.96f),
+                  shape = RoundedCornerShape(20.dp),
+                  modifier = Modifier
+                    .widthIn(max = 400.dp)
+                    .fillMaxWidth()
+                    .border(2.5.dp, SickCoral, RoundedCornerShape(20.dp))
+                    .testTag("partial_sick_death_card"),
+                ) {
+                  Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                  ) {
+                    Text(
+                      text = stringResource(R.string.sick_death_title),
+                      fontFamily = FredokaFont,
+                      fontWeight = FontWeight.Bold,
+                      fontSize = 18.sp,
+                      color = SickCoral,
+                      textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                      text = stringResource(
+                        R.string.sick_death_body,
+                        summary.diedFishNames.joinToString(", "),
+                        summary.coinsLost,
+                      ),
+                      fontFamily = NunitoFont,
+                      fontWeight = FontWeight.SemiBold,
+                      fontSize = 12.sp,
+                      color = SandCream,
+                      textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    CoralPrimaryButton(
+                      text = stringResource(R.string.close_button),
+                      onClick = onDismissSickDeathSummary,
+                      modifier = Modifier.fillMaxWidth().testTag("partial_sick_death_dismiss"),
+                    )
+                  }
+                }
+              }
+            }
+          }
         }
       }
 
-      // ---- Right-Side Warm Wood Bubble Rail ----
-      if (!isPreviewMode) {
+      // ---- Right-Side Warm Wood Bubble Rail (drawn ON TOP of full-width TankCanvas so rounded corners reveal continuous tank/sand) ----
+      if (showRightRail) {
         val portionsText = if (uiState.selectedFoodPortions < 0) "∞" else "${uiState.selectedFoodPortions}"
         val isDead = player.allFishDead
         val feedReady = !isDead && uiState.feedCooldownMs == 0L && !uiState.clockMovedBack
@@ -728,8 +1122,15 @@ fun TankScreen(
 
         GlassyStandRail(
           modifier = Modifier
+            .align(Alignment.CenterEnd)
             .fillMaxHeight()
-            .widthIn(min = 84.dp),
+            .widthIn(min = 84.dp)
+            .onGloballyPositioned { coords ->
+              val w = coords.size.width.toFloat()
+              if (w > 0f && w != rightRailWidthPx) {
+                rightRailWidthPx = w
+              }
+            },
         ) {
           Column(
             modifier = Modifier
@@ -741,18 +1142,19 @@ fun TankScreen(
             verticalArrangement = Arrangement.SpaceEvenly,
           ) {
             val feedSelected = selectedTab == TankRailTab.FEED
+            val isMedicine = uiState.medicineSelected
             BubbleActionButton(
-              label = stringResource(R.string.action_feed),
+              label = if (isMedicine) stringResource(R.string.action_cure) else stringResource(R.string.action_feed),
               badgeText = portionsText,
               isSelected = feedSelected,
-              rewardReady = feedReady,
+              rewardReady = if (isMedicine) uiState.isSick && !isDead else feedReady,
               onClick = {
                 if (!isDead) {
                   selectedTab = TankRailTab.FEED
                   onFeedClick()
                 }
               },
-              contentDescriptionText = "${stringResource(R.string.action_feed)} $portionsText",
+              contentDescriptionText = "${if (isMedicine) stringResource(R.string.action_cure) else stringResource(R.string.action_feed)} $portionsText",
               testTag = "feed_button",
               modifier = Modifier
                 .alpha(if (isDead) 0.45f else 1f)
@@ -760,10 +1162,17 @@ fun TankScreen(
                   guideBounds[GuideTarget.FEED] = coords.boundsInRoot().translate(-rootOffset.x, -rootOffset.y)
                 },
               icon = {
-                WhiteFoodIcon(
-                  tint = if (feedSelected) Color.White else CreamIconInk,
-                  modifier = Modifier.size(22.dp),
-                )
+                if (isMedicine) {
+                  WhiteMedicineIcon(
+                    tint = if (feedSelected) Color.White else CreamIconInk,
+                    modifier = Modifier.size(22.dp),
+                  )
+                } else {
+                  WhiteFoodIcon(
+                    tint = if (feedSelected) Color.White else CreamIconInk,
+                    modifier = Modifier.size(22.dp),
+                  )
+                }
               },
             )
 
@@ -882,15 +1291,99 @@ fun TankScreen(
           }
         }
       }
-    }
 
-    if (uiState.isGuideVisible && !isPreviewMode) {
+    if (uiState.isGuideVisible && !isPreviewMode && !isPhotoMode) {
       FirstTimeGuideOverlay(
         stepIndex = uiState.guideStep,
         targetBounds = guideBounds,
         onNext = onGuideNext,
         onSkip = onGuideSkip,
       )
+    }
+
+    // Floating Bottle Fish Fact Popup (no coins/XP; saved to Fact Book)
+    uiState.activeFactPopup?.let { entry ->
+      if (!isPhotoMode) {
+        val sprites = remember(entry.speciesId) { FishSprites.get(entry.speciesId, 0) }
+        Box(
+          modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0x99051721))
+            .clickable(onClick = onDismissFactPopup),
+          contentAlignment = Alignment.Center,
+        ) {
+          Surface(
+            color = SeafoamCard,
+            shape = RoundedCornerShape(22.dp),
+            modifier = Modifier
+              .widthIn(max = 390.dp)
+              .padding(horizontal = 20.dp)
+              .border(3.dp, DeepTealStroke, RoundedCornerShape(22.dp))
+              .clickable(enabled = false) {}
+              .testTag("fish_fact_popup"),
+          ) {
+            Column(
+              modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+              Text(
+                text = if (uiState.activeFactWasNew) {
+                  stringResource(R.string.fact_popup_new_title)
+                } else {
+                  stringResource(R.string.fact_popup_title)
+                },
+                fontFamily = FredokaFont,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                color = if (uiState.activeFactWasNew) CoralMain else DeepTealPanel,
+              )
+              Spacer(Modifier.height(6.dp))
+              Box(
+                modifier = Modifier
+                  .size(width = 112.dp, height = 74.dp)
+                  .clip(RoundedCornerShape(14.dp))
+                  .background(Brush.verticalGradient(listOf(Color(0xFF1A5E75), Color(0xFF0E3C4F))))
+                  .border(1.5.dp, DeepTealStroke, RoundedCornerShape(14.dp))
+                  .padding(6.dp),
+                contentAlignment = Alignment.Center,
+              ) {
+                PixelSprite(bitmap = sprites.frameA, contentDescription = entry.speciesName, modifier = Modifier.fillMaxSize())
+              }
+              Spacer(Modifier.height(8.dp))
+              Text(
+                text = entry.speciesName,
+                fontFamily = FredokaFont,
+                fontWeight = FontWeight.Bold,
+                fontSize = 17.sp,
+                color = SeafoamTextDark,
+              )
+              Spacer(Modifier.height(4.dp))
+              Text(
+                text = entry.fact,
+                fontFamily = NunitoFont,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.5.sp,
+                color = DeepTealPanel,
+                textAlign = TextAlign.Center,
+              )
+              Spacer(Modifier.height(4.dp))
+              Text(
+                text = stringResource(R.string.fact_saved_count, uiState.unlockedFactIds.size, FishFacts.ALL.size),
+                fontFamily = NunitoFont,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.sp,
+                color = SeafoamTextMuted,
+              )
+              Spacer(Modifier.height(10.dp))
+              CoralPrimaryButton(
+                text = stringResource(R.string.close_button),
+                onClick = onDismissFactPopup,
+                modifier = Modifier.fillMaxWidth().testTag("fish_fact_close_button"),
+              )
+            }
+          }
+        }
+      }
     }
   }
 }
