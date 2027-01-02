@@ -40,6 +40,6 @@ Tanktopia is a relaxing fish-keeping game for Android. Raise your own fish, give
 ## A Message from the Maker
 Hi, I'm Ampy! Thank you for playing Tanktopia. I hope your fish make you smile. Take good care of them!
 
-## 📥 [**Download Tanktopia for Android**](https://github.com/YOUR-USERNAME/YOUR-REPO/releases/latest/download/Tanktopia.apk)
+## 📥 [**Download Tanktopia for Android v1.03-latest**](https://github.com/PoyGarcia/Tanktopia/releases/download/v1.3/Tanktopia.v1.3.apk)
 
 *Android may ask you to allow installs from your browser.*
